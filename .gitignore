@@ -1,0 +1,45 @@
+# --- Data: prescriptions contain personal details. Never commit real images/text. ---
+data/**
+!data/**/
+!data/**/.gitkeep
+
+# Results: keep only the small JSON metrics files
+results/*
+!results/.gitkeep
+!results/*.json
+
+# Model weights / checkpoints
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.onnx
+models/
+checkpoints/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Notebooks
+.ipynb_checkpoints/
+
+# Secrets / local
+.env
+.env.*
+.claude/settings.local.json
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

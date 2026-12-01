@@ -1,0 +1,84 @@
+"""Settings loaded from a YAML file, overridable by RXPARSE_* environment variables."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, Field
+from pydantic_settings import (
+    BaseSettings,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+    YamlConfigSettingsSource,
+)
+
+DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / "configs" / "default.yaml"
+
+
+class PathsConfig(BaseModel):
+    data_dir: Path = Path("data")
+    raw_dir: Path = Path("data/raw")
+    annotations_dir: Path = Path("data/annotations")
+    results_dir: Path = Path("results")
+
+
+class PreprocessConfig(BaseModel):
+    grayscale: bool = True
+    deskew: bool = True
+    denoise: bool = True
+    threshold: bool = True
+    resize_max_side: int | None = Field(1600, gt=0)
+
+
+class OCRConfig(BaseModel):
+    engine: Literal["easyocr", "paddleocr", "trocr"] = "easyocr"
+    languages: list[str] = Field(default_factory=lambda: ["en"])
+    gpu: bool = False
+
+
+class CorrectionConfig(BaseModel):
+    enabled: bool = True
+    lexicon_path: Path = Path("data/lexicon/drugs.txt")
+    score_cutoff: float = Field(80, ge=0, le=100)
+
+
+class NERConfig(BaseModel):
+    extractor: Literal["rules", "transformer"] = "rules"
+    model_id: str | None = None
+
+
+class Settings(BaseSettings):
+    """Pipeline settings. Priority: init kwargs > RXPARSE_* env vars > YAML > defaults."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="RXPARSE_", env_nested_delimiter="__", yaml_file=DEFAULT_CONFIG
+    )
+
+    paths: PathsConfig = Field(default_factory=PathsConfig)
+    preprocess: PreprocessConfig = Field(default_factory=PreprocessConfig)
+    ocr: OCRConfig = Field(default_factory=OCRConfig)
+    correction: CorrectionConfig = Field(default_factory=CorrectionConfig)
+    ner: NERConfig = Field(default_factory=NERConfig)
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        return (init_settings, env_settings, YamlConfigSettingsSource(settings_cls))
+
+
+def load_settings(path: str | Path | None = None) -> Settings:
+    """Load settings from `path` (default: configs/default.yaml) plus RXPARSE_* env vars."""
+    if path is None:
+        return Settings()
+
+    class _FromFile(Settings):
+        model_config = SettingsConfigDict(yaml_file=Path(path))
+
+    return _FromFile()
