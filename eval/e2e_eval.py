@@ -4,7 +4,7 @@ Each gold medication is paired with at most one predicted medication (greedy by 
 similarity). Field accuracy = correct fields / all non-empty gold fields, so a missed medication
 counts every one of its fields as wrong. This is the headline number.
 
-    python -m eval.e2e_eval --engine easyocr --extractor rules
+    python -m eval.e2e_eval --engine easyocr --system rules+lexicon
 """
 
 from __future__ import annotations
@@ -14,11 +14,10 @@ import json
 
 from rapidfuzz import fuzz
 
-from eval.common import MED_FIELDS, canon, load_gold, write_results
+from eval.common import MED_FIELDS, canon, load_gold, make_pipeline, write_results
 from eval.ocr_cache import cached_ocr
 from rxparse.config import load_settings
 from rxparse.ocr import build_engine
-from rxparse.pipeline import Pipeline
 
 PAIR_THRESHOLD = 70  # drug-name similarity needed to treat two medications as the same line
 
@@ -75,17 +74,17 @@ def score(gold_records, predictions) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--engine", default=None, help="OCR engine (default: from config)")
-    parser.add_argument("--extractor", default=None, help="NER extractor (default: from config)")
+    parser.add_argument(
+        "--system", default="rules+lexicon", help="rules | rules+lexicon | transformer[+lexicon]"
+    )
     parser.add_argument("--gold-text", action="store_true", help="Use gold text instead of OCR")
     args = parser.parse_args()
 
     settings = load_settings()
     if args.engine:
         settings.ocr.engine = args.engine
-    if args.extractor:
-        settings.ner.extractor = args.extractor
     engine = None if args.gold_text else build_engine(settings.ocr)
-    pipeline = Pipeline(settings, engine=engine or _NoEngine())
+    pipeline = make_pipeline(settings, args.system, engine)
 
     gold = load_gold(settings)
     predictions = []
@@ -101,7 +100,7 @@ def main() -> None:
         predictions.append([m.model_dump() for m in result.medications])
 
     source = "gold_text" if args.gold_text else settings.ocr.engine
-    key = f"{source}+{settings.ner.extractor}"
+    key = f"{source}/{args.system}"
     scores = score(gold, predictions)
     print(f"{key}: field accuracy {scores['field_accuracy']}  per field {scores['per_field']}")
 
@@ -111,15 +110,6 @@ def main() -> None:
     existing["n_images"] = len(gold)
     existing["n_reviewed"] = sum(g.status == "reviewed" for g in gold)
     print("->", write_results(settings, "e2e.json", existing))
-
-
-class _NoEngine:
-    """Placeholder so Pipeline doesn't load a real OCR model in --gold-text mode."""
-
-    name = "none"
-
-    def read(self, image):  # pragma: no cover
-        raise RuntimeError("OCR disabled in --gold-text mode")
 
 
 if __name__ == "__main__":

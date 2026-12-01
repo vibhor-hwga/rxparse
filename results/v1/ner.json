@@ -1,0 +1,116 @@
+{
+  "n_images": 28,
+  "n_reviewed": 0,
+  "rules": {
+    "DRUG": {
+      "precision": 0.7727,
+      "recall": 0.3333,
+      "f1-score": 0.4658,
+      "support": 51.0
+    },
+    "DURATION": {
+      "precision": 0.75,
+      "recall": 1.0,
+      "f1-score": 0.8571,
+      "support": 15.0
+    },
+    "FORM": {
+      "precision": 1.0,
+      "recall": 0.7059,
+      "f1-score": 0.8276,
+      "support": 34.0
+    },
+    "FREQUENCY": {
+      "precision": 0.8667,
+      "recall": 0.7647,
+      "f1-score": 0.8125,
+      "support": 34.0
+    },
+    "ROUTE": {
+      "precision": 0.75,
+      "recall": 1.0,
+      "f1-score": 0.8571,
+      "support": 6.0
+    },
+    "STRENGTH": {
+      "precision": 0.7778,
+      "recall": 0.913,
+      "f1-score": 0.84,
+      "support": 23.0
+    },
+    "micro avg": {
+      "precision": 0.8321,
+      "recall": 0.6687,
+      "f1-score": 0.7415,
+      "support": 163.0
+    },
+    "macro avg": {
+      "precision": 0.8195,
+      "recall": 0.7862,
+      "f1-score": 0.7767,
+      "support": 163.0
+    },
+    "weighted avg": {
+      "precision": 0.8375,
+      "recall": 0.6687,
+      "f1-score": 0.7168,
+      "support": 163.0
+    }
+  },
+  "rules+lexicon": {
+    "DRUG": {
+      "precision": 0.6765,
+      "recall": 0.451,
+      "f1-score": 0.5412,
+      "support": 51.0
+    },
+    "DURATION": {
+      "precision": 0.75,
+      "recall": 1.0,
+      "f1-score": 0.8571,
+      "support": 15.0
+    },
+    "FORM": {
+      "precision": 1.0,
+      "recall": 0.7059,
+      "f1-score": 0.8276,
+      "support": 34.0
+    },
+    "FREQUENCY": {
+      "precision": 0.8667,
+      "recall": 0.7647,
+      "f1-score": 0.8125,
+      "support": 34.0
+    },
+    "ROUTE": {
+      "precision": 0.75,
+      "recall": 1.0,
+      "f1-score": 0.8571,
+      "support": 6.0
+    },
+    "STRENGTH": {
+      "precision": 0.7778,
+      "recall": 0.913,
+      "f1-score": 0.84,
+      "support": 23.0
+    },
+    "micro avg": {
+      "precision": 0.8042,
+      "recall": 0.7055,
+      "f1-score": 0.7516,
+      "support": 163.0
+    },
+    "macro avg": {
+      "precision": 0.8035,
+      "recall": 0.8058,
+      "f1-score": 0.7893,
+      "support": 163.0
+    },
+    "weighted avg": {
+      "precision": 0.8074,
+      "recall": 0.7055,
+      "f1-score": 0.7404,
+      "support": 163.0
+    }
+  }
+}

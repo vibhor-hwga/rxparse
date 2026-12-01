@@ -20,6 +20,8 @@ from pathlib import Path
 
 from rxparse.config import Settings
 from rxparse.ner import Entity
+from rxparse.ocr import OCREngine
+from rxparse.pipeline import Pipeline
 
 MED_FIELDS = ("drug", "strength", "form", "frequency_normalized", "duration", "route")
 
@@ -86,3 +88,21 @@ def write_results(settings: Settings, name: str, payload: dict) -> Path:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     return out
+
+
+class NoEngine(OCREngine):
+    """Stands in for OCR when evaluating on gold text, so no OCR model is loaded."""
+
+    name = "none"
+
+    def read(self, image):  # pragma: no cover
+        raise RuntimeError("OCR is disabled in this evaluation")
+
+
+def make_pipeline(settings: Settings, system: str, engine: OCREngine | None = None) -> Pipeline:
+    """Build a pipeline for a system name like 'rules', 'rules+lexicon' or 'transformer+lexicon'."""
+    extractor, _, extra = system.partition("+")
+    s = settings.model_copy(deep=True)
+    s.ner.extractor = extractor
+    s.correction.enabled = extra == "lexicon"
+    return Pipeline(s, engine=engine or NoEngine())

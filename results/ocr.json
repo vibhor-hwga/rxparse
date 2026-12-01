@@ -1,0 +1,19 @@
+{
+  "n_images": 28,
+  "n_reviewed": 0,
+  "easyocr/raw": {
+    "body_cer": 0.6219,
+    "body_wer": 1.0256,
+    "drug_recall": 0.2157
+  },
+  "easyocr/light": {
+    "body_cer": 0.619,
+    "body_wer": 1.0256,
+    "drug_recall": 0.2157
+  },
+  "easyocr/full": {
+    "body_cer": 0.635,
+    "body_wer": 1.0431,
+    "drug_recall": 0.1961
+  }
+}
