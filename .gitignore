@@ -43,3 +43,6 @@ htmlcov/
 Thumbs.db
 .vscode/
 .idea/
+
+# Archives (may contain raw prescription images)
+*.zip
