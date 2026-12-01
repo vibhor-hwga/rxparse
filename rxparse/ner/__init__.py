@@ -20,4 +20,8 @@ __all__ = [
 def build_extractor(cfg: NERConfig, drug_matcher=None) -> Extractor:
     if cfg.extractor == "rules":
         return RuleExtractor(drug_matcher=drug_matcher)
+    if cfg.extractor == "transformer":
+        from rxparse.ner.transformer import TransformerExtractor
+
+        return TransformerExtractor(cfg.model_id)
     raise ValueError(f"Extractor not available yet: {cfg.extractor}")
