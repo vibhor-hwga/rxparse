@@ -184,3 +184,30 @@ def parse_rx_date(text: str | None) -> str | None:
         return date(y, mo, d).isoformat()
     except ValueError:
         return None
+
+
+TABLES = ("patients", "prescriptions", "medications")
+
+
+def max_ids(conn: sqlite3.Connection) -> dict[str, int]:
+    """Highest id per table: a baseline to reset back to (see reset_to)."""
+    return {t: conn.execute(f"SELECT COALESCE(MAX(id), 0) FROM {t}").fetchone()[0] for t in TABLES}
+
+
+def counts(conn: sqlite3.Connection) -> dict[str, int]:
+    return {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in TABLES}
+
+
+def reset_to(conn: sqlite3.Connection, baseline: dict[str, int]) -> int:
+    """Delete every row added after `baseline` (from max_ids). Returns prescriptions removed."""
+    with conn:
+        conn.execute(
+            "DELETE FROM medications WHERE id > ? OR prescription_id > ?",
+            (baseline["medications"], baseline["prescriptions"]),
+        )
+        n = conn.execute(
+            "DELETE FROM prescriptions WHERE id > ? OR patient_id > ?",
+            (baseline["prescriptions"], baseline["patients"]),
+        ).rowcount
+        conn.execute("DELETE FROM patients WHERE id > ?", (baseline["patients"],))
+    return n

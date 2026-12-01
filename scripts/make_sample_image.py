@@ -1,6 +1,6 @@
 """Render a synthetic prescription image for the README and demo (no real patient data).
 
-python -m scripts.make_sample_image   # -> samples/synthetic_rx.png
+python -m scripts.make_sample_image   # -> samples/synthetic_rx.png, samples/synthetic_rx_2.png
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ import cv2
 import numpy as np
 
 OUT = Path(__file__).resolve().parent.parent / "samples" / "synthetic_rx.png"
+OUT_2 = OUT.with_name("synthetic_rx_2.png")
 
 HEADER = ["SAMPLE CLINIC (synthetic example)", "Dr. Demo Practitioner, MBBS"]
 BODY = [
@@ -20,6 +21,16 @@ BODY = [
     "2. Cap. Amoxicillin 500 mg TDS x 7 days",
     "3. Syp. Ambroxol 15 mg/5 ml 5 ml BD",
     "4. Tab. Pantoprazole 40 mg OD before food",
+]
+
+
+HEADER_2 = ["CITY HEALTH CENTRE (synthetic example)", "Dr. L. Fernandes, MD"]
+BODY_2 = [
+    "Date: 04/09/2024",
+    "Rx",
+    "1. Tab. Azithromycin 500 mg OD x 3 days",
+    "2. Tab. Cetirizine 10 mg 0-0-1 x 5 days",
+    "3. Tab. Montelukast 10 mg HS x 10 days",
 ]
 
 
@@ -54,7 +65,8 @@ def render(header: list[str], body: list[str], seed: int = 7) -> np.ndarray:
 def main() -> None:
     OUT.parent.mkdir(exist_ok=True)
     cv2.imwrite(str(OUT), render(HEADER, BODY))
-    print(f"-> {OUT}")
+    cv2.imwrite(str(OUT_2), render(HEADER_2, BODY_2, seed=11))
+    print(f"-> {OUT}, {OUT_2}")
 
 
 if __name__ == "__main__":

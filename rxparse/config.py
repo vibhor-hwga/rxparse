@@ -59,8 +59,27 @@ class NERConfig(BaseModel):
 class StoreConfig(BaseModel):
     """Prescription store (rxparse.store)."""
 
-    # Lets the demo page save results. Turn off for a public deployment (the Dockerfile does).
+    # Lets the demo page save results.
     allow_writes: bool = True
+    # Public-demo guards (None = no limit). The Dockerfile sets them for Hugging Face Spaces.
+    max_patients: int | None = Field(None, ge=0)
+    max_prescriptions: int | None = Field(None, ge=0)
+    # Delete everything visitors saved (back to the seeded data) this often.
+    reset_every_hours: float | None = Field(None, gt=0)
+
+
+class LimitsConfig(BaseModel):
+    """Per-visitor rate limits for a public deployment. None = unlimited (local default)."""
+
+    # Behind a reverse proxy (Hugging Face Spaces) every request seems to come from the proxy, and
+    # the visitor's IP is in X-Forwarded-For. Each trusted proxy appends the address it saw, so the
+    # visitor is the entry this many places from the end; anything before it can be faked by the
+    # visitor. 0 = ignore the header.
+    trusted_proxy_hops: int = Field(0, ge=0)
+    extract_per_hour: int | None = Field(None, ge=0)  # image reads per visitor
+    ask_per_hour: int | None = Field(None, ge=0)  # bot questions per visitor
+    save_per_hour: int | None = Field(None, ge=0)  # saved prescriptions per visitor
+    gemini_daily_cap: int | None = Field(None, ge=0)  # Gemini-backed requests, all visitors
 
 
 class BotConfig(BaseModel):
@@ -84,6 +103,7 @@ class Settings(BaseSettings):
     correction: CorrectionConfig = Field(default_factory=CorrectionConfig)
     ner: NERConfig = Field(default_factory=NERConfig)
     store: StoreConfig = Field(default_factory=StoreConfig)
+    limits: LimitsConfig = Field(default_factory=LimitsConfig)
     bot: BotConfig = Field(default_factory=BotConfig)
 
     @classmethod

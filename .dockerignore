@@ -1,12 +1,18 @@
 .git
 .venv
+.claude
 **/__pycache__
 .ruff_cache
 .pytest_cache
+.env
+.env.*
+# Personal or generated data: only the drug lexicon is needed; the store is seeded at build time.
 data/raw
 data/cache
 data/annotations
 data/synthetic
-models/*/checkpoints
+data/synthetic_rx
+data/*.db
+models
 notebooks
 *.zip

@@ -94,6 +94,9 @@
                    border: 0; background: var(--accent); color: var(--panel); cursor: pointer; }
   .askbar button:disabled { opacity: 0.55; cursor: default; }
   [hidden] { display: none !important; }
+  .limits { margin: 8px 28px 0; font-size: 13px; color: var(--muted); }
+  .samples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px;
+             font-size: 13px; color: var(--muted); }
   #meds, #rx { overflow-x: auto; }  /* wide tables scroll inside their panel on small screens */
 
   /* Save to records */
@@ -126,6 +129,7 @@
   Portfolio/research project. Not a medical device; outputs must not be used for dispensing or
   clinical decisions. Don't upload real patient documents.
 </div>
+<div class="limits" id="limitsNote" hidden></div>
 <main>
   <section>
     <h2>Image</h2>
@@ -133,6 +137,10 @@
       <input type="file" id="file" accept="image/*">
       Drop a prescription image here, or click to choose one
     </label>
+    <div class="samples">Or try a synthetic sample:
+      <button type="button" class="chip" data-sample="samples/synthetic_rx.png">Sample 1</button>
+      <button type="button" class="chip" data-sample="samples/synthetic_rx_2.png">Sample 2</button>
+    </div>
     <div class="stage" id="stage">
       <img id="img" alt="Uploaded prescription">
       <svg id="boxes" preserveAspectRatio="none"></svg>
@@ -291,7 +299,32 @@ function render({ result, words, entities, image_width, image_height }) {
 // ---- Save to records -------------------------------------------------------------------------
 let storeWrites = false;
 let toSave = null; // { result, fileName } waiting to be saved
-fetch("health").then((r) => r.json()).then((h) => { storeWrites = !!h.store_writes; }).catch(() => {});
+fetch("health").then((r) => r.json()).then((h) => {
+  storeWrites = !!h.store_writes;
+  const l = h.demo_limits;
+  if (!l) return;
+  const per = [
+    l.extract_per_hour != null && `${l.extract_per_hour} image reads`,
+    l.ask_per_hour != null && `${l.ask_per_hour} questions`,
+    storeWrites && l.save_per_hour != null && `${l.save_per_hour} saves`,
+  ].filter(Boolean);
+  const parts = [];
+  if (per.length) parts.push(`Public demo: up to ${per.join(", ")} per visitor per hour.`);
+  if (storeWrites && l.reset_every_hours) parts.push(`Saved patients are cleared every ${l.reset_every_hours} hours.`);
+  $("limitsNote").textContent = parts.join(" ");
+  $("limitsNote").hidden = !parts.length;
+}).catch(() => {});
+
+document.querySelectorAll("[data-sample]").forEach((btn) => btn.addEventListener("click", async () => {
+  try {
+    const resp = await fetch(btn.dataset.sample);
+    if (!resp.ok) throw new Error(resp.statusText);
+    const name = btn.dataset.sample.split("/").pop();
+    run(new File([await resp.blob()], name, { type: "image/png" }));
+  } catch (err) {
+    $("status").textContent = `Couldn't load the sample: ${err.message}`;
+  }
+}));
 
 // Same rule as rxparse.store.parse_rx_date: numeric dates are day first (12/03/2024 = 12 March).
 function parseRxDate(text) {
@@ -432,7 +465,7 @@ async function ask(question) {
       body: JSON.stringify({ question }),
     });
     const body = await resp.json();
-    if (!resp.ok) throw new Error(body.detail || resp.statusText);
+    if (!resp.ok) throw Object.assign(new Error(body.detail || resp.statusText), { status: resp.status });
     const calls = `${body.tool_calls} tool call${body.tool_calls === 1 ? "" : "s"}`;
     const foot = [calls, `${(body.ms / 1000).toFixed(1)} s`];
     if (body.unverified_citations.length) {
@@ -446,7 +479,8 @@ async function ask(question) {
         + `<span class="foot">${esc(foot.join(" · "))}</span>`;
     }
   } catch (err) {
-    pending.innerHTML = `<span class="tag">Error</span>${esc(err.message)}`;
+    const tag = err.status === 429 ? "Limit reached" : err.status === 503 ? "Unavailable" : "Error";
+    pending.innerHTML = `<span class="tag">${tag}</span>${esc(err.message)}`;
   } finally {
     $("askBtn").disabled = false;
     $("question").focus();

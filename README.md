@@ -194,32 +194,55 @@ curl -F "image=@samples/synthetic_rx.png" http://localhost:8000/extract
 curl http://localhost:8000/health
 ```
 
-**Docker** (also the Hugging Face Spaces setup: Docker SDK, port 7860)
+**Docker.** The image is set up as the public demo: Gemini for reading and the bot, the
+synthetic store seeded at build time, and the visitor limits below switched on.
 
 ```bash
 docker build -t rxparse .
-docker run -p 7860:7860 rxparse
-docker run -p 7860:7860 -e RXPARSE_OCR__ENGINE=trocr rxparse
+docker run -p 7860:7860 -e GEMINI_API_KEY=... rxparse    # http://localhost:7860
 ```
 
-**Deploy to Hugging Face Spaces.** Create a Space with the *Docker* SDK. Push this repo to it,
-with these lines added at the top of the Space's `README.md`:
+Without `GEMINI_API_KEY` the app falls back to EasyOCR + rules, and the query bot is unavailable.
 
-```yaml
----
-title: Prescription Reader
-sdk: docker
-app_port: 7860
----
+**Deploy to Hugging Face Spaces.**
+
+```bash
+hf auth login                                                     # once; a token with write access
+python -m scripts.deploy_space --space <username>/prescription-reader --dry-run   # files to upload
+python -m scripts.deploy_space --space <username>/prescription-reader
 ```
 
-The first build takes about 10 minutes, mostly installing CPU PyTorch. The free CPU tier runs
-EasyOCR in a few seconds per image; TrOCR is much slower there.
+The script creates a Docker Space and uploads only what the build needs (code, configs, the drug
+lexicon, the synthetic sample images; nothing else from `data/`, no models). Then, in the Space's
+*Settings → Variables and secrets*, add a **secret** named `GEMINI_API_KEY`. The first build takes
+about 10 minutes, mostly installing CPU PyTorch.
+
+**Public-demo protections** (set in the Dockerfile; all off when running locally):
+
+| Guard | Setting | Value |
+|---|---|---|
+| Image reads per visitor per hour | `limits.extract_per_hour` | 15 |
+| Bot questions per visitor per hour | `limits.ask_per_hour` | 30 |
+| Saved prescriptions per visitor per hour | `limits.save_per_hour` | 5 |
+| Gemini-backed requests per day, all visitors | `limits.gemini_daily_cap` | 300 |
+| Patients / prescriptions in the store | `store.max_patients`, `store.max_prescriptions` | 150 / 300 |
+| Visitor data cleared (back to the seeded store) | `store.reset_every_hours` | 24 |
+
+- The Gemini key lives only on the server as a Space secret; the page never sees it.
+- Visitors are told the limits on the page. Over a limit they get a plain message
+  (HTTP 429/409), not an error page.
+- Visitors are identified by IP. Behind the Space's proxy the IP comes from `X-Forwarded-For`,
+  using only the entry the proxy itself adds (`limits.trusted_proxy_hops`), so a visitor can't
+  dodge the limits by sending a fake header. `GET /health` shows the IP the limits see: after
+  deploying, check it shows your own address, not a proxy's.
+- Limits are kept in memory (one worker), so they reset if the Space restarts. The Space's disk
+  isn't persistent either: a restart also rebuilds the store from the seed.
+- Uploaded images are never stored. Sample buttons let visitors try the demo without uploading
+  anything. On Gemini's free tier, Google may use uploads to improve its products, which is why
+  the page asks for synthetic images only.
 
 Any config value can be overridden with an environment variable, e.g.
-`RXPARSE_NER__EXTRACTOR=transformer RXPARSE_NER__MODEL_ID=<hub-user>/rxparse-ner`. To run the
-Space with Gemini, add `GEMINI_API_KEY` as a Space secret and set `RXPARSE_OCR__ENGINE=gemini`
-and `RXPARSE_NER__EXTRACTOR=llm`.
+`RXPARSE_LIMITS__ASK_PER_HOUR=10` or `RXPARSE_STORE__ALLOW_WRITES=false` for a read-only demo.
 
 ## Prescription store and query bot (M7)
 
@@ -242,8 +265,9 @@ curl -X POST localhost:8000/ask -H "Content-Type: application/json" \
 pick an existing patient or create a new one, check the prescription date and doctor (filled in
 from the image when the pipeline found them), and save. The new prescription gets an `Rx-N` id the
 bot can answer questions about straight away. The patient's name is never read from the image;
-you type it. Saving is controlled by `store.allow_writes` (on locally; the Dockerfile turns it off
-so visitors to a public demo can't write to the store). Saving changes the database the bot's
+you type it. In the public demo, saving is limited per visitor, the store has a size cap, and
+visitor data is cleared every 24 hours (see the protections table above); `store.allow_writes`
+turns saving off entirely. Saving changes the database the bot's
 eval questions were built from, so `eval.bot_eval` will ask you to re-seed before it runs.
 
 How the bot works:
