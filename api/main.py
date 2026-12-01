@@ -106,7 +106,12 @@ def create_app(pipeline: Pipeline | None = None) -> FastAPI:
         h, w = r.image.shape[:2]
         return DebugResult(
             result=r.result,
-            words=[DebugWord(text=x.text, box=x.box, confidence=x.confidence) for x in r.ocr.words],
+            # LLM engines give no word boxes (empty placeholders), so there is nothing to draw.
+            words=[
+                DebugWord(text=x.text, box=x.box, confidence=x.confidence)
+                for x in r.ocr.words
+                if x.box[2] > x.box[0] and x.box[3] > x.box[1]
+            ],
             entities=[DebugEntity(**vars(e)) for e in r.entities],
             image_width=w,
             image_height=h,

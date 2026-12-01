@@ -43,8 +43,11 @@ flowchart LR
     B --> C{"OCR engine"}
     C -->|baseline| C1[EasyOCR]
     C -->|handwriting| C2["EasyOCR detector<br/>+ TrOCR-small-handwritten"]
+    C -->|vision LLM| C3["Gemini<br/>(transcription + medications)"]
     C1 --> D["Entity extraction"]
     C2 --> D
+    C3 --> D
+    C3 -.->|llm extractor| E
     D -->|baseline| D1["Rules<br/>(regex + drug lexicon)"]
     D -->|model| D2["BioBERT token classifier<br/>(BIO: DRUG, STRENGTH, FORM,<br/>FREQUENCY, DURATION, ROUTE)"]
     D1 --> E["Group into medications<br/>+ lexicon correction<br/>(rapidfuzz, 8.5k names)"]
@@ -150,6 +153,20 @@ python -m rxparse my_rx.jpg --engine trocr                 # handwriting OCR (sl
 python -m rxparse my_rx.jpg --extractor transformer        # needs a trained model (below)
 ```
 
+**Gemini (vision LLM) mode.** Google's Gemini reads the image in one API call and returns both a
+transcription and the medications. Get a free API key at [Google AI Studio](https://aistudio.google.com/apikey), then:
+
+```bash
+export GEMINI_API_KEY=...                                  # PowerShell: $env:GEMINI_API_KEY="..."
+python -m rxparse my_rx.jpg --engine gemini                # Gemini transcribes, rules extract
+python -m rxparse my_rx.jpg --engine gemini --extractor llm   # Gemini extracts too
+```
+
+Both modes run the same normalization and lexicon correction as the local pipeline, so the
+evaluation compares them on equal terms. Gemini gives no word boxes or confidence scores, so
+`ocr_confidence` is `null` and the demo shows no box overlay. **Privacy:** on the free tier, Google
+may use what you send to improve its products. Use synthetic or redacted images only.
+
 **API + demo page**
 
 ```bash
@@ -182,7 +199,9 @@ The first build takes about 10 minutes, mostly installing CPU PyTorch. The free 
 EasyOCR in a few seconds per image; TrOCR is much slower there.
 
 Any config value can be overridden with an environment variable, e.g.
-`RXPARSE_NER__EXTRACTOR=transformer RXPARSE_NER__MODEL_ID=<hub-user>/rxparse-ner`.
+`RXPARSE_NER__EXTRACTOR=transformer RXPARSE_NER__MODEL_ID=<hub-user>/rxparse-ner`. To run the
+Space with Gemini, add `GEMINI_API_KEY` as a Space secret and set `RXPARSE_OCR__ENGINE=gemini`
+and `RXPARSE_NER__EXTRACTOR=llm`.
 
 ## Reproducing the evaluation
 
@@ -196,6 +215,8 @@ python -m eval.ocr_eval --engines easyocr trocr
 python -m eval.ner_eval --systems rules rules+lexicon transformer
 python -m eval.e2e_eval --engine easyocr --system rules+lexicon   # one row per run
 python -m eval.e2e_eval --gold-text --system rules+lexicon
+python -m eval.ocr_eval --engines gemini --variants light       # needs GEMINI_API_KEY
+python -m eval.e2e_eval --engine gemini --system llm+lexicon    # one cached API call per image
 python -m scripts.make_results_table                       # rewrites the tables above
 ```
 

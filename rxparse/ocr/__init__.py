@@ -17,4 +17,8 @@ def build_engine(cfg: OCRConfig) -> OCREngine:
         from rxparse.ocr.trocr_engine import TrOCREngine
 
         return TrOCREngine(cfg.trocr_model, cfg.languages, gpu=cfg.gpu)
+    if cfg.engine == "gemini":
+        from rxparse.ocr.gemini_engine import GeminiEngine
+
+        return GeminiEngine(cfg.gemini_model, cfg.gemini_fallback_models)
     raise ValueError(f"OCR engine not available yet: {cfg.engine}")

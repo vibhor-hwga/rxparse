@@ -24,4 +24,8 @@ def build_extractor(cfg: NERConfig, drug_matcher=None) -> Extractor:
         from rxparse.ner.transformer import TransformerExtractor
 
         return TransformerExtractor(cfg.model_id)
+    if cfg.extractor == "llm":
+        from rxparse.ner.llm import LLMExtractor
+
+        return LLMExtractor()
     raise ValueError(f"Extractor not available yet: {cfg.extractor}")

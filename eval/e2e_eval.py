@@ -75,7 +75,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--engine", default=None, help="OCR engine (default: from config)")
     parser.add_argument(
-        "--system", default="rules+lexicon", help="rules | rules+lexicon | transformer[+lexicon]"
+        "--system",
+        default="rules+lexicon",
+        help="rules | rules+lexicon | transformer[+lexicon] | llm[+lexicon] (gemini engine)",
     )
     parser.add_argument("--gold-text", action="store_true", help="Use gold text instead of OCR")
     args = parser.parse_args()
@@ -90,13 +92,13 @@ def main() -> None:
     predictions = []
     for g in gold:
         if args.gold_text:
-            text, conf = g.text, None
+            text, conf, extraction = g.text, None, None
         else:
             ocr = cached_ocr(
                 engine, settings, settings.preprocess, settings.paths.raw_dir / g.image
             )
-            text, conf = ocr.text, ocr.confidence
-        result, _ = pipeline.parse_text(text, conf)
+            text, conf, extraction = ocr.text, ocr.confidence, ocr.extraction
+        result, _ = pipeline.parse_text(text, conf, extraction)
         predictions.append([m.model_dump() for m in result.medications])
 
     source = "gold_text" if args.gold_text else settings.ocr.engine

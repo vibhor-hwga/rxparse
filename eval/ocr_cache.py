@@ -31,13 +31,24 @@ def cached_ocr(
     path = cache_dir / f"{engine.name}-{image.stem}-{_key(engine.name, cfg, image)}.json"
     if path.exists():
         data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, list):  # older cache files hold only the lines
+            data = {"lines": data}
         return OCRResult(
-            lines=[[OCRWord(w["text"], tuple(w["box"]), w["conf"]) for w in line] for line in data]
+            lines=[
+                [OCRWord(w["text"], tuple(w["box"]), w["conf"]) for w in line]
+                for line in data["lines"]
+            ],
+            extraction=data.get("extraction"),
+            has_confidence=data.get("has_confidence", True),
         )
     result = engine.read(preprocess(load_image(image), cfg))
-    data = [
-        [{"text": w.text, "box": list(w.box), "conf": w.confidence} for w in line]
-        for line in result.lines
-    ]
+    data = {
+        "lines": [
+            [{"text": w.text, "box": list(w.box), "conf": w.confidence} for w in line]
+            for line in result.lines
+        ],
+        "extraction": result.extraction,
+        "has_confidence": result.has_confidence,
+    }
     path.write_text(json.dumps(data), encoding="utf-8")
     return result

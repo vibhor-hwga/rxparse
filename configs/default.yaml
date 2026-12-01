@@ -14,10 +14,12 @@ preprocess:
   resize_max_side: 1600
 
 ocr:
-  engine: easyocr       # easyocr | trocr
+  engine: easyocr       # easyocr | trocr | gemini
   languages: [en]
   gpu: false
   trocr_model: microsoft/trocr-small-handwritten   # base: more accurate, ~4x slower on CPU
+  gemini_model: gemini-3.5-flash-lite   # engine 'gemini': Google API, key in GEMINI_API_KEY
+  gemini_fallback_models: [gemini-3.6-flash, gemini-3.8-flash]   # used when busy / out of quota
 
 correction:
   enabled: true
@@ -26,5 +28,5 @@ correction:
   detect_cutoff: 90    # min similarity to tag a word as a drug from the lexicon alone
 
 ner:
-  extractor: rules     # rules | transformer
+  extractor: rules     # rules | transformer | llm (llm needs ocr.engine: gemini)
   model_id: models/rxparse-biobert-ner   # local dir or Hugging Face Hub repo id

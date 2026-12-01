@@ -32,10 +32,15 @@ class PreprocessConfig(BaseModel):
 
 
 class OCRConfig(BaseModel):
-    engine: Literal["easyocr", "trocr"] = "easyocr"
+    engine: Literal["easyocr", "trocr", "gemini"] = "easyocr"
     languages: list[str] = Field(default_factory=lambda: ["en"])
     gpu: bool = False
     trocr_model: str = "microsoft/trocr-small-handwritten"  # base: more accurate, ~4x slower
+    gemini_model: str = "gemini-3.5-flash-lite"  # API key from GEMINI_API_KEY
+    # Tried in order when the main model is busy (503) or out of free quota (429).
+    gemini_fallback_models: list[str] = Field(
+        default_factory=lambda: ["gemini-3.6-flash", "gemini-3.8-flash"]
+    )
 
 
 class CorrectionConfig(BaseModel):
@@ -46,7 +51,7 @@ class CorrectionConfig(BaseModel):
 
 
 class NERConfig(BaseModel):
-    extractor: Literal["rules", "transformer"] = "rules"
+    extractor: Literal["rules", "transformer", "llm"] = "rules"  # llm needs ocr.engine: gemini
     model_id: str = "models/rxparse-biobert-ner"  # local dir or Hugging Face Hub repo id
 
 

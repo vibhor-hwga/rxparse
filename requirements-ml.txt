@@ -7,3 +7,4 @@ transformers>=4.44
 accelerate>=0.33
 sentencepiece>=0.2   # TrOCR-small tokenizer
 protobuf>=4
+google-genai>=3.6   # Gemini engine (optional; needs GEMINI_API_KEY)
