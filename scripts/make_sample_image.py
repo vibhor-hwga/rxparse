@@ -23,14 +23,16 @@ BODY = [
 ]
 
 
-def main() -> None:
-    rng = np.random.default_rng(7)
-    h, w = 900, 1200
+def render(header: list[str], body: list[str], seed: int = 7) -> np.ndarray:
+    """Draw a printed letterhead and handwriting-style body lines on paper, slightly rotated."""
+    rng = np.random.default_rng(seed)
+    h = max(900, 330 + 95 * len(body))
+    w = 1200
     paper = np.full((h, w, 3), (236, 244, 248), np.uint8)
     paper = cv2.add(paper, rng.integers(0, 10, (h, w, 1), dtype=np.uint8).repeat(3, axis=2))
 
     y = 70
-    for i, line in enumerate(HEADER):
+    for i, line in enumerate(header):
         scale = 1.1 if i == 0 else 0.8
         cv2.putText(paper, line, (60, y), cv2.FONT_HERSHEY_DUPLEX, scale, (60, 40, 20), 2)
         y += 45
@@ -38,16 +40,20 @@ def main() -> None:
     y += 60
 
     ink = (140, 50, 20)  # blue-ish ballpoint (BGR)
-    for line in BODY:
+    for line in body:
         x = 70 + int(rng.integers(-6, 6))
         cv2.putText(paper, line, (x, y), cv2.FONT_HERSHEY_SCRIPT_SIMPLEX, 1.35, ink, 2, cv2.LINE_AA)
         y += 95 + int(rng.integers(-8, 8))
 
     # A slight rotation, like a phone photo.
-    m = cv2.getRotationMatrix2D((w / 2, h / 2), 1.5, 1.0)
-    paper = cv2.warpAffine(paper, m, (w, h), borderValue=(200, 200, 200))
+    angle = float(rng.uniform(-2, 2)) if seed != 7 else 1.5
+    m = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0)
+    return cv2.warpAffine(paper, m, (w, h), borderValue=(200, 200, 200))
+
+
+def main() -> None:
     OUT.parent.mkdir(exist_ok=True)
-    cv2.imwrite(str(OUT), paper)
+    cv2.imwrite(str(OUT), render(HEADER, BODY))
     print(f"-> {OUT}")
 
 

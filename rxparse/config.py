@@ -21,6 +21,7 @@ class PathsConfig(BaseModel):
     raw_dir: Path = Path("data/raw")
     annotations_dir: Path = Path("data/annotations")
     results_dir: Path = Path("results")
+    db_path: Path = Path("data/rxparse.db")  # prescription store (M7); synthetic patients only
 
 
 class PreprocessConfig(BaseModel):
@@ -55,6 +56,14 @@ class NERConfig(BaseModel):
     model_id: str = "models/rxparse-biobert-ner"  # local dir or Hugging Face Hub repo id
 
 
+class BotConfig(BaseModel):
+    """Query bot over the prescription store (rxparse.bot)."""
+
+    model: str = "gemini-3.5-flash-lite"
+    fallback_models: list[str] = Field(default_factory=lambda: ["gemini-3.6-flash"])
+    max_tool_calls: int = Field(8, ge=1)  # per question, before the bot gives up
+
+
 class Settings(BaseSettings):
     """Pipeline settings. Priority: init kwargs > RXPARSE_* env vars > YAML > defaults."""
 
@@ -67,6 +76,7 @@ class Settings(BaseSettings):
     ocr: OCRConfig = Field(default_factory=OCRConfig)
     correction: CorrectionConfig = Field(default_factory=CorrectionConfig)
     ner: NERConfig = Field(default_factory=NERConfig)
+    bot: BotConfig = Field(default_factory=BotConfig)
 
     @classmethod
     def settings_customise_sources(

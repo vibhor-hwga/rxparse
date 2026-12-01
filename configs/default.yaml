@@ -5,6 +5,7 @@ paths:
   raw_dir: data/raw
   annotations_dir: data/annotations
   results_dir: results
+  db_path: data/rxparse.db   # prescription store (M7): synthetic patients only
 
 preprocess:
   grayscale: true
@@ -30,3 +31,8 @@ correction:
 ner:
   extractor: rules     # rules | transformer | llm (llm needs ocr.engine: gemini)
   model_id: models/rxparse-biobert-ner   # local dir or Hugging Face Hub repo id
+
+bot:                   # query bot over the prescription store (M7)
+  model: gemini-3.5-flash-lite
+  fallback_models: [gemini-3.6-flash]
+  max_tool_calls: 8

@@ -3,6 +3,7 @@
 uvicorn api.main:app --port 8000
 POST /extract        multipart image -> ExtractionResult JSON
 POST /extract/debug  same, plus OCR word boxes and entity spans (used by the demo page)
+POST /ask            question about the prescription store -> answer with Rx-N citations (M7)
 GET  /health         engine/extractor info
 GET  /               demo page (app/static/index.html)
 """
@@ -15,9 +16,10 @@ from typing import Annotated
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from rxparse import __version__
+from rxparse.bot import QueryBot
 from rxparse.config import load_settings
 from rxparse.pipeline import Pipeline, PipelineRun
 from rxparse.schema import ExtractionResult
@@ -60,15 +62,28 @@ class DebugResult(BaseModel):
     image_height: int
 
 
-def create_app(pipeline: Pipeline | None = None) -> FastAPI:
+class AskRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=500)
+
+
+class AskResponse(BaseModel):
+    answer: str
+    refused: bool
+    citations: list[str]
+    unverified_citations: list[str]
+    tool_calls: int
+    ms: float
+
+
+def create_app(pipeline: Pipeline | None = None, bot: QueryBot | None = None) -> FastAPI:
     """Build the app. Models load once at startup; tests can pass a ready-made pipeline."""
-    state: dict[str, Pipeline] = {}
+    state: dict = {"bot": bot}
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         state["pipeline"] = pipeline or Pipeline(load_settings())
         yield
-        state.clear()
+        state.pop("pipeline", None)
 
     app = FastAPI(title="RxParse", version=__version__, description=DISCLAIMER, lifespan=lifespan)
 
@@ -115,6 +130,23 @@ def create_app(pipeline: Pipeline | None = None) -> FastAPI:
             entities=[DebugEntity(**vars(e)) for e in r.entities],
             image_width=w,
             image_height=h,
+        )
+
+    @app.post("/ask", response_model=AskResponse)
+    def ask(req: AskRequest) -> AskResponse:
+        if state["bot"] is None:
+            try:  # built on first use: needs the seeded database and GEMINI_API_KEY
+                state["bot"] = QueryBot.from_settings(load_settings())
+            except FileNotFoundError as exc:
+                raise HTTPException(503, str(exc)) from exc
+        a = state["bot"].ask(req.question)
+        return AskResponse(
+            answer=a.answer,
+            refused=a.refused,
+            citations=[f"Rx-{i}" for i in a.citations],
+            unverified_citations=[f"Rx-{i}" for i in a.unverified_citations],
+            tool_calls=len(a.tool_calls),
+            ms=a.ms,
         )
 
     if STATIC_DIR.exists():

@@ -95,6 +95,27 @@ def e2e_table(e2e: dict, e2e_v1: dict) -> str:
     return "\n".join(rows)
 
 
+def bot_table(bot: dict) -> str:
+    if not bot:
+        return "_Not run yet: `python -m eval.bot_eval`._"
+    by_type = bot["by_type"]
+    rows = [
+        "| Metric | Value |",
+        "|---|---|",
+        f"| **Answer accuracy** | **{_pct(bot['answer_accuracy'])}%** |",
+        *(f"| — {t.replace('_', ' ')} | {_pct(v)}% |" for t, v in by_type.items()),
+        f"| Citation precision | {_pct(bot['citation_precision'])}% |",
+        f"| Citation coverage (answerable questions) | {_pct(bot['citation_coverage'])}% |",
+        f"| Made-up citations (not in any tool result) | {bot['unverified_citations']} |",
+        f"| Refusal recall (advice questions) | {_pct(bot['refusal_recall'])}% "
+        f"({bot['refused_by_precheck']} caught by the keyword pre-check) |",
+        f"| False refusals (other questions) | {_pct(bot['false_refusal_rate'])}% |",
+        f"| Mean tool calls / seconds per question | {bot['mean_tool_calls']} / "
+        f"{bot['mean_seconds']} |",
+    ]
+    return "\n".join(rows)
+
+
 def render() -> str:
     ocr, ner, e2e, train = _load("ocr.json"), _load("ner.json"), _load("e2e.json"), {}
     train = _load("ner_train.json")
@@ -116,6 +137,9 @@ def render() -> str:
             ner_table(ner, ner_v1, train),
             "**OCR** (prescription body only; each gold line aligned to its best OCR span):",
             ocr_table(ocr),
+            f"**Query bot** (M7; {_load('bot.json').get('n_questions', 40)} questions on the "
+            f"synthetic prescription store, model `{_load('bot.json').get('model', '—')}`):",
+            bot_table(_load("bot.json")),
         ]
     )
 

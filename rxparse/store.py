@@ -1,0 +1,151 @@
+"""SQLite store for pipeline output: patients, prescriptions, medications.
+
+Patient names and dates are synthetic (see scripts/seed_db.py); real prescription images are never
+linked to a name. The database file is git-ignored.
+
+    conn = connect("data/rxparse.db")
+    init_db(conn)
+    pid = add_patient(conn, "Asha Verma", "1988-04-02", "F")
+    rx_id = save_result(conn, result, patient_id=pid, prescribed_on="2024-03-12")
+
+`connect(path, read_only=True)` opens the file in SQLite's read-only mode, which the query bot uses:
+any write fails at the database level, whatever the calling code does.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import UTC, datetime
+from pathlib import Path
+
+from rxparse.schema import ExtractionResult
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS patients (
+    id            INTEGER PRIMARY KEY,
+    name          TEXT NOT NULL,
+    date_of_birth TEXT,             -- ISO date
+    sex           TEXT CHECK (sex IN ('F', 'M', 'X'))
+);
+CREATE TABLE IF NOT EXISTS prescriptions (
+    id             INTEGER PRIMARY KEY,
+    patient_id     INTEGER NOT NULL REFERENCES patients(id),
+    doctor         TEXT,
+    prescribed_on  TEXT NOT NULL,   -- ISO date
+    source_image   TEXT,            -- file name only
+    ocr_engine     TEXT,
+    extractor      TEXT,
+    ocr_confidence REAL,
+    raw_text       TEXT,
+    created_at     TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS medications (
+    id                   INTEGER PRIMARY KEY,
+    prescription_id      INTEGER NOT NULL REFERENCES prescriptions(id),
+    position             INTEGER NOT NULL,  -- order on the prescription, from 1
+    drug                 TEXT NOT NULL,
+    drug_raw_ocr         TEXT,
+    match_score          REAL,
+    strength             TEXT,
+    form                 TEXT,
+    frequency            TEXT,
+    frequency_normalized TEXT,
+    duration             TEXT,
+    route                TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_rx_patient ON prescriptions(patient_id);
+CREATE INDEX IF NOT EXISTS idx_rx_date ON prescriptions(prescribed_on);
+CREATE INDEX IF NOT EXISTS idx_med_rx ON medications(prescription_id);
+CREATE INDEX IF NOT EXISTS idx_med_drug ON medications(drug COLLATE NOCASE);
+"""
+
+MED_COLUMNS = (
+    "drug",
+    "drug_raw_ocr",
+    "match_score",
+    "strength",
+    "form",
+    "frequency",
+    "frequency_normalized",
+    "duration",
+    "route",
+)
+
+
+def connect(path: str | Path, read_only: bool = False) -> sqlite3.Connection:
+    path = Path(path)
+    if read_only:
+        if not path.exists():
+            raise FileNotFoundError(f"No prescription database at {path}; run scripts.seed_db")
+        # Read-only, so sharing it across the API's worker threads is safe.
+        conn = sqlite3.connect(
+            f"{path.resolve().as_uri()}?mode=ro", uri=True, check_same_thread=False
+        )
+        conn.execute("PRAGMA query_only = ON")
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(path)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
+
+
+def init_db(conn: sqlite3.Connection) -> None:
+    conn.executescript(SCHEMA)
+
+
+def add_patient(
+    conn: sqlite3.Connection, name: str, date_of_birth: str | None = None, sex: str | None = None
+) -> int:
+    cur = conn.execute(
+        "INSERT INTO patients (name, date_of_birth, sex) VALUES (?, ?, ?)",
+        (name, date_of_birth, sex),
+    )
+    conn.commit()
+    return int(cur.lastrowid)
+
+
+def save_result(
+    conn: sqlite3.Connection,
+    result: ExtractionResult,
+    *,
+    patient_id: int,
+    prescribed_on: str,
+    doctor: str | None = None,
+    source_image: str | None = None,
+    ocr_engine: str | None = None,
+    extractor: str | None = None,
+) -> int:
+    """Store one pipeline result and its medications; return the prescription id."""
+    with conn:  # one transaction
+        cur = conn.execute(
+            "INSERT INTO prescriptions (patient_id, doctor, prescribed_on, source_image, "
+            "ocr_engine, extractor, ocr_confidence, raw_text, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                patient_id,
+                doctor or result.doctor,
+                prescribed_on,
+                Path(source_image).name if source_image else None,
+                ocr_engine,
+                extractor,
+                result.ocr_confidence,
+                result.raw_text,
+                datetime.now(UTC).isoformat(timespec="seconds"),
+            ),
+        )
+        rx_id = int(cur.lastrowid)
+        conn.executemany(
+            f"INSERT INTO medications (prescription_id, position, {', '.join(MED_COLUMNS)}) "
+            f"VALUES (?, ?, {', '.join('?' * len(MED_COLUMNS))})",
+            [
+                (rx_id, i, *(getattr(m, c) for c in MED_COLUMNS))
+                for i, m in enumerate(result.medications, 1)
+            ],
+        )
+    return rx_id
+
+
+def rx_label(prescription_id: int) -> str:
+    """How prescriptions are cited: Rx-17."""
+    return f"Rx-{prescription_id}"

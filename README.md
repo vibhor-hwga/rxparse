@@ -109,6 +109,23 @@ Test set: **28 real images** (fixed seed; never used for training). Labels: **0/
 | easyocr | light | 0.619 | 1.026 | 21.6% |
 | easyocr | full | 0.635 | 1.043 | 19.6% |
 | trocr | light | 0.588 | 0.955 | 17.6% |
+
+**Query bot** (M7; 40 questions on the synthetic prescription store, model `gemini-3.5-flash-lite`):
+
+| Metric | Value |
+|---|---|
+| **Answer accuracy** | **100.0%** |
+| — count | 100.0% |
+| — lookup | 100.0% |
+| — multi step | 100.0% |
+| — not found | 100.0% |
+| — refusal | 100.0% |
+| Citation precision | 100.0% |
+| Citation coverage (answerable questions) | 84.6% |
+| Made-up citations (not in any tool result) | 0 |
+| Refusal recall (advice questions) | 100.0% (6 caught by the keyword pre-check) |
+| False refusals (other questions) | 0.0% |
+| Mean tool calls / seconds per question | 1.05 / 2.22 |
 <!-- results:end -->
 
 ### How to read these numbers
@@ -203,6 +220,47 @@ Any config value can be overridden with an environment variable, e.g.
 Space with Gemini, add `GEMINI_API_KEY` as a Space secret and set `RXPARSE_OCR__ENGINE=gemini`
 and `RXPARSE_NER__EXTRACTOR=llm`.
 
+## Prescription store and query bot (M7)
+
+Pipeline output can be saved to SQLite (`patients`, `prescriptions`, `medications`) and queried in
+plain English. All patients, doctors and dates in the store are **synthetic**: the seed script
+renders invented prescriptions as images, runs them through the real pipeline, and stores what the
+pipeline read. No real image is ever linked to a name.
+
+```bash
+python -m scripts.seed_db                     # 20 patients, 60 prescriptions (EasyOCR, ~10 min CPU)
+python -m scripts.seed_db --source text       # faster: skip rendering and OCR
+python -m rxparse my_rx.png --save --patient-id 3 --date 2024-05-01   # store one result
+
+python -m rxparse.bot "Which drugs was Anya Pillai prescribed in April 2024?"
+curl -X POST localhost:8000/ask -H "Content-Type: application/json" \
+     -d '{"question": "How many prescriptions include Amoxicillin?"}'
+```
+
+How the bot works:
+
+- **Tool calling with read-only tools only.** Gemini chooses from five tools (`find_patients`,
+  `list_prescriptions`, `get_prescription`, `search_medications`, `drug_counts`). Each runs one
+  fixed, parameterized query; the model never writes SQL. The database is opened in SQLite's
+  read-only mode, so even a buggy tool can't change it.
+- **Citations.** Every answer cites the prescriptions it relies on (`[Rx-17]`). After answering,
+  each cited id is checked against the ids the tools actually returned for that question; any
+  that weren't are flagged as unverified.
+- **No medical advice.** Questions about whether to take, stop or change a medicine, safety, side
+  effects, interactions or alternatives get a fixed refusal. A keyword pre-check catches obvious
+  cases without calling the model; the system prompt covers the rest. Factual questions about what
+  a prescription says are still answered.
+- **Evaluation.** `eval/bot_questions.jsonl` holds 40 questions (12 lookups, 8 counts, 6
+  multi-step, 6 with no answer in the records, 8 medical-advice). Expected answers are computed by
+  SQL from the seeded database, and scoring is deterministic (no LLM judge). Results are in the
+  table above.
+
+How to read the bot numbers: the questions come from templates over clean synthetic data (EasyOCR
+read all 156 seeded medications correctly), so this measures tool use, citation and refusal
+behaviour, not robustness to messy real-world questions. The weak spot is citation coverage: when
+asked how many prescriptions a patient has, the model gives the right count but often cites none.
+The prompt was not tuned on these 40 questions; doing so would need a separate held-out set.
+
 ## Reproducing the evaluation
 
 Raw images and annotations are not in the repo, because prescriptions contain personal data.
@@ -217,6 +275,8 @@ python -m eval.e2e_eval --engine easyocr --system rules+lexicon   # one row per 
 python -m eval.e2e_eval --gold-text --system rules+lexicon
 python -m eval.ocr_eval --engines gemini --variants light       # needs GEMINI_API_KEY
 python -m eval.e2e_eval --engine gemini --system llm+lexicon    # one cached API call per image
+python -m scripts.make_bot_questions                     # after seeding: 40 questions + expected answers
+python -m eval.bot_eval                                    # query bot, needs GEMINI_API_KEY
 python -m scripts.make_results_table                       # rewrites the tables above
 ```
 
@@ -235,11 +295,13 @@ python -m scripts.train_ner --epochs 2 --push-to-hub <user>/rxparse-ner   # afte
 ## Project layout
 
 ```
-rxparse/            package: preprocess, ocr/, ner/, correct, normalize, pipeline, schema, config
+rxparse/            package: preprocess, ocr/, ner/, correct, normalize, pipeline, schema, config,
+                    store (SQLite), bot/ (query bot)
 api/                FastAPI app (also serves the demo page)
 app/static/         demo page (plain HTML/JS, no build step)
 eval/               OCR, NER and end-to-end evaluation
-scripts/            splits, lexicon, synthetic data, training, results table, sample image
+scripts/            splits, lexicon, synthetic data, training, results table, sample image,
+                    store seeding, bot questions
 tests/              pytest: normalization, rules, schema, config, pipeline, API
 configs/            default.yaml
 data/lexicon/       drug-name lexicon (public domain, FDA NDC); all other data/ is git-ignored
