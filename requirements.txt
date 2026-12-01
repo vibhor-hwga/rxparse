@@ -1,3 +1,7 @@
+# Core runtime: schema, config, preprocessing, rules, lexicon correction.
 pydantic>=2.7,<3
 pydantic-settings>=2.3,<3
 pyyaml>=6.0
+numpy>=1.26,<3
+opencv-python-headless>=4.9
+rapidfuzz>=3.6

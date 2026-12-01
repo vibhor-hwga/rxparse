@@ -1,1 +1,16 @@
-"""OCR engines (pluggable). Implemented in M1/M3."""
+"""OCR engines behind a common interface. Use `build_engine` to pick one from config."""
+
+from __future__ import annotations
+
+from rxparse.config import OCRConfig
+from rxparse.ocr.base import OCREngine, OCRResult, OCRWord, group_into_lines
+
+__all__ = ["OCREngine", "OCRResult", "OCRWord", "build_engine", "group_into_lines"]
+
+
+def build_engine(cfg: OCRConfig) -> OCREngine:
+    if cfg.engine == "easyocr":
+        from rxparse.ocr.easyocr_engine import EasyOCREngine
+
+        return EasyOCREngine(cfg.languages, gpu=cfg.gpu)
+    raise ValueError(f"OCR engine not available yet: {cfg.engine}")

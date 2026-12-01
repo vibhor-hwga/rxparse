@@ -1,0 +1,5 @@
+# Heavy model dependencies (OCR engines, transformer NER). Not needed for unit tests/CI.
+# On CPU-only machines install torch first:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+-r requirements.txt
+easyocr>=1.7
