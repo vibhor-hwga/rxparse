@@ -311,7 +311,11 @@ const today = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD, local
 async function loadPatients(selectId) {
   const list = await fetch("patients").then((r) => r.json()).catch(() => []);
   $("patientSel").innerHTML = `<option value="new">+ New patient…</option>`
-    + list.map((p) => `<option value="${p.id}">${esc(p.name)} (${p.n_prescriptions} Rx)</option>`).join("");
+    + list.map((p) => {
+      const n = p.n_prescriptions;
+      const count = n === 0 ? "no prescriptions yet" : `${n} prescription${n === 1 ? "" : "s"}`;
+      return `<option value="${p.id}">${esc(p.name)} (${count})</option>`;
+    }).join("");
   $("patientSel").value = selectId != null ? String(selectId) : "new";
   $("newPatient").hidden = $("patientSel").value !== "new";
 }
