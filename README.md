@@ -238,6 +238,14 @@ curl -X POST localhost:8000/ask -H "Content-Type: application/json" \
      -d '{"question": "How many prescriptions include Amoxicillin?"}'
 ```
 
+**Saving from the demo page.** After reading an image, the page shows a *Save to records* form:
+pick an existing patient or create a new one, check the prescription date and doctor (filled in
+from the image when the pipeline found them), and save. The new prescription gets an `Rx-N` id the
+bot can answer questions about straight away. The patient's name is never read from the image;
+you type it. Saving is controlled by `store.allow_writes` (on locally; the Dockerfile turns it off
+so visitors to a public demo can't write to the store). Saving changes the database the bot's
+eval questions were built from, so `eval.bot_eval` will ask you to re-seed before it runs.
+
 How the bot works:
 
 - **Tool calling with read-only tools only.** Gemini chooses from five tools (`find_patients`,

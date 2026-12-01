@@ -93,6 +93,26 @@
   .askbar button { font: inherit; font-weight: 600; padding: 9px 16px; border-radius: 8px;
                    border: 0; background: var(--accent); color: var(--panel); cursor: pointer; }
   .askbar button:disabled { opacity: 0.55; cursor: default; }
+  [hidden] { display: none !important; }
+  #meds, #rx { overflow-x: auto; }  /* wide tables scroll inside their panel on small screens */
+
+  /* Save to records */
+  .saveform { display: flex; flex-direction: column; gap: 10px; }
+  .saveform .row { display: flex; flex-wrap: wrap; gap: 10px; }
+  .saveform label { display: flex; flex-direction: column; gap: 4px; flex: 1 1 150px;
+                    font-size: 12.5px; color: var(--muted); }
+  .saveform input, .saveform select { font: inherit; font-size: 14px; padding: 7px 10px;
+    border-radius: 7px; border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+    min-width: 0; }
+  .saveform input:focus, .saveform select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .saveform .hint { margin: 0; font-size: 13px; color: var(--muted); }
+  .saveform .hint strong { color: var(--warn-ink); font-weight: 600; }
+  .saveform .actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .btn { font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 8px; border: 0;
+         background: var(--accent); color: var(--panel); cursor: pointer; }
+  .btn:disabled { opacity: 0.55; cursor: default; }
+  .btn.ghost { background: none; color: var(--accent); border: 1px solid var(--accent); padding: 6px 12px; }
+  .src { font-size: 12px; color: var(--muted); }
   .rx-head { font-size: 14px; margin-bottom: 6px; }
   .rx-head strong { font-size: 16px; }
 </style>
@@ -126,6 +146,38 @@
       <h2>Medications</h2>
       <div id="meds" class="empty">Results appear here.</div>
       <div class="meta" id="meta"></div>
+    </div>
+    <div class="block" id="saveBlock" hidden>
+      <h2>Save to records</h2>
+      <form class="saveform" id="saveForm">
+        <label>Patient
+          <select id="patientSel" aria-label="Patient"></select>
+        </label>
+        <div class="row" id="newPatient">
+          <label>New patient name
+            <input id="pName" maxlength="100" autocomplete="off" placeholder="e.g. Ravi Kumar">
+          </label>
+          <label>Date of birth (optional)
+            <input id="pDob" type="date">
+          </label>
+          <label style="flex: 0 1 110px">Sex (optional)
+            <select id="pSex"><option value="">—</option><option>F</option><option>M</option><option>X</option></select>
+          </label>
+        </div>
+        <div class="row">
+          <label>Prescription date <span class="src" id="dateSrc"></span>
+            <input id="rxDate" type="date" required>
+          </label>
+          <label>Doctor <span class="src" id="doctorSrc"></span>
+            <input id="rxDoctor" maxlength="100" autocomplete="off">
+          </label>
+        </div>
+        <p class="hint" id="saveHint"></p>
+        <div class="actions">
+          <button type="submit" class="btn" id="saveBtn">Save</button>
+          <span id="saveStatus" aria-live="polite"></span>
+        </div>
+      </form>
     </div>
     <div class="block">
       <h2>OCR text with entities</h2>
@@ -181,6 +233,7 @@ async function run(file) {
   $("img").src = URL.createObjectURL(file);
   $("stage").style.display = "block";
   $("boxes").innerHTML = "";
+  $("saveBlock").hidden = true;
   $("status").textContent = "Running OCR and extraction… (CPU: a few seconds to a minute)";
   const form = new FormData();
   form.append("image", file);
@@ -189,6 +242,7 @@ async function run(file) {
     const body = await resp.json();
     if (!resp.ok) throw new Error(body.detail || resp.statusText);
     render(body);
+    prepareSave(body.result, file.name);
     const t = body.result.timings_ms;
     $("status").textContent = `Done in ${Math.round(t.preprocess + t.ocr + t.ner)} ms.`;
   } catch (err) {
@@ -233,6 +287,98 @@ function render({ result, words, entities, image_width, image_height }) {
   ].filter(Boolean).join("");
   $("json").textContent = JSON.stringify(result, null, 2);
 }
+
+// ---- Save to records -------------------------------------------------------------------------
+let storeWrites = false;
+let toSave = null; // { result, fileName } waiting to be saved
+fetch("health").then((r) => r.json()).then((h) => { storeWrites = !!h.store_writes; }).catch(() => {});
+
+// Same rule as rxparse.store.parse_rx_date: numeric dates are day first (12/03/2024 = 12 March).
+function parseRxDate(text) {
+  if (!text) return null;
+  let m = text.match(/^\s*(\d{4})-(\d{1,2})-(\d{1,2})\s*$/), y, mo, d;
+  if (m) [y, mo, d] = [+m[1], +m[2], +m[3]];
+  else if ((m = text.match(/^\s*(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2}|\d{4})\s*$/))) {
+    [d, mo, y] = [+m[1], +m[2], +m[3]];
+    if (y < 100) y += 2000;
+  } else return null;
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+  return dt.toISOString().slice(0, 10);
+}
+const today = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD, local time
+
+async function loadPatients(selectId) {
+  const list = await fetch("patients").then((r) => r.json()).catch(() => []);
+  $("patientSel").innerHTML = `<option value="new">+ New patient…</option>`
+    + list.map((p) => `<option value="${p.id}">${esc(p.name)} (${p.n_prescriptions} Rx)</option>`).join("");
+  $("patientSel").value = selectId != null ? String(selectId) : "new";
+  $("newPatient").hidden = $("patientSel").value !== "new";
+}
+$("patientSel").addEventListener("change", () => {
+  $("newPatient").hidden = $("patientSel").value !== "new";
+});
+
+function prepareSave(result, fileName) {
+  const n = result.medications.length;
+  if (!storeWrites || !n) return;
+  toSave = { result, fileName };
+  const iso = parseRxDate(result.date);
+  $("rxDate").value = iso || today();
+  $("dateSrc").textContent = iso ? "(read from the image)" : "(not found on the image: today)";
+  $("rxDoctor").value = result.doctor || "";
+  $("doctorSrc").textContent = result.doctor ? "(read from the image)" : "(not found on the image)";
+  $("pName").value = ""; $("pDob").value = ""; $("pSex").value = "";
+  $("saveHint").innerHTML = `Saves the ${n} medication${n === 1 ? "" : "s"} above. The patient's name
+    is never read from the image. <strong>Use synthetic or redacted images only</strong>: saving
+    links this prescription to a patient name.`;
+  $("saveStatus").textContent = "";
+  $("saveBtn").disabled = false;
+  $("saveBtn").textContent = "Save";
+  $("saveBlock").hidden = false;
+  loadPatients();
+}
+
+$("saveForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  if (!toSave) return;
+  const isNew = $("patientSel").value === "new";
+  const name = $("pName").value.trim();
+  if (isNew && !name) { $("saveStatus").textContent = "Enter a name for the new patient."; $("pName").focus(); return; }
+  const body = {
+    prescribed_on: $("rxDate").value,
+    doctor: $("rxDoctor").value.trim() || null,
+    source_image: toSave.fileName,
+    result: toSave.result,
+    ...(isNew
+      ? { new_patient: { name, date_of_birth: $("pDob").value || null, sex: $("pSex").value || null } }
+      : { patient_id: Number($("patientSel").value) }),
+  };
+  $("saveBtn").disabled = true;
+  $("saveStatus").textContent = "Saving…";
+  try {
+    const resp = await fetch("prescriptions", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    const out = await resp.json();
+    if (!resp.ok) {
+      const d = out.detail;
+      throw new Error(Array.isArray(d) ? d.map((e) => e.msg.replace(/^Value error, /, "")).join("; ") : d || resp.statusText);
+    }
+    toSave = null;
+    $("saveBtn").textContent = "Saved";
+    $("saveStatus").innerHTML = `Saved as <strong>${esc(out.prescription_id)}</strong> for ${esc(out.patient)}.
+      <button type="button" class="btn ghost" id="askSaved">Ask about it</button>`;
+    $("askSaved").addEventListener("click", () => {
+      document.querySelector(".ask-wrap").scrollIntoView({ behavior: "smooth" });
+      ask(`What medications are on prescription ${out.prescription_id}?`);
+    });
+    loadPatients(out.patient_id);
+  } catch (err) {
+    $("saveBtn").disabled = false;
+    $("saveStatus").textContent = `Couldn't save: ${err.message}`;
+  }
+});
 
 // ---- Ask the records (query bot) -------------------------------------------------------------
 const EXAMPLES = [

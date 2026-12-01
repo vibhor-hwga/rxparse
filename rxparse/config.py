@@ -56,6 +56,13 @@ class NERConfig(BaseModel):
     model_id: str = "models/rxparse-biobert-ner"  # local dir or Hugging Face Hub repo id
 
 
+class StoreConfig(BaseModel):
+    """Prescription store (rxparse.store)."""
+
+    # Lets the demo page save results. Turn off for a public deployment (the Dockerfile does).
+    allow_writes: bool = True
+
+
 class BotConfig(BaseModel):
     """Query bot over the prescription store (rxparse.bot)."""
 
@@ -76,6 +83,7 @@ class Settings(BaseSettings):
     ocr: OCRConfig = Field(default_factory=OCRConfig)
     correction: CorrectionConfig = Field(default_factory=CorrectionConfig)
     ner: NERConfig = Field(default_factory=NERConfig)
+    store: StoreConfig = Field(default_factory=StoreConfig)
     bot: BotConfig = Field(default_factory=BotConfig)
 
     @classmethod

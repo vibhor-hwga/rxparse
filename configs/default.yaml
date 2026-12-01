@@ -32,6 +32,9 @@ ner:
   extractor: rules     # rules | transformer | llm (llm needs ocr.engine: gemini)
   model_id: models/rxparse-biobert-ner   # local dir or Hugging Face Hub repo id
 
+store:
+  allow_writes: true   # demo page can save results; the Dockerfile turns this off for public use
+
 bot:                   # query bot over the prescription store (M7)
   model: gemini-3.5-flash-lite
   fallback_models: [gemini-3.6-flash]

@@ -213,3 +213,73 @@ def test_prescription_endpoint(tools):
         missing = client.get("/prescriptions/Rx-99")
     assert ok.status_code == 200 and ok.json()["patient"] == "Asha Verma"
     assert missing.status_code == 404
+
+
+def _save_app(db, allow_writes=True):
+    from api.main import create_app
+    from rxparse.config import load_settings
+    from rxparse.pipeline import Pipeline
+    from tests.test_pipeline import FakeEngine
+
+    s = load_settings()
+    s.paths.db_path = db
+    s.store.allow_writes = allow_writes
+    return create_app(pipeline=Pipeline(s, engine=FakeEngine([])), settings=s)
+
+
+SAVE_RESULT = {"medications": [{"drug": "Ibuprofen", "strength": "400 mg"}], "raw_text": "Tab"}
+
+
+def test_save_prescription_for_new_and_existing_patient(db):
+    with TestClient(_save_app(db)) as client:
+        assert client.get("/health").json()["store_writes"] is True
+        new = client.post(
+            "/prescriptions",
+            json={"new_patient": {"name": " Ravi Kumar ", "sex": "M"},
+                  "prescribed_on": "2024-05-01", "result": SAVE_RESULT},
+        )  # fmt: skip
+        assert new.status_code == 201
+        assert new.json() == {"prescription_id": "Rx-4", "patient_id": 3, "patient": "Ravi Kumar"}
+        old = client.post(
+            "/prescriptions",
+            json={"patient_id": 1, "prescribed_on": "2024-05-02", "doctor": "Dr. Z",
+                  "result": SAVE_RESULT},
+        )  # fmt: skip
+        assert old.json()["patient"] == "Asha Verma"
+        names = {p["name"]: p["n_prescriptions"] for p in client.get("/patients").json()}
+        assert names == {"Asha Verma": 3, "Ravi Kumar": 1, "Rohan Iyer": 1}
+    rx = PrescriptionTools(connect(db, read_only=True)).get_prescription("Rx-5")
+    assert rx["doctor"] == "Dr. Z" and rx["medications"][0]["drug"] == "Ibuprofen"
+
+
+@pytest.mark.parametrize(
+    ("body", "status"),
+    [
+        ({"patient_id": 99, "prescribed_on": "2024-05-01", "result": SAVE_RESULT}, 404),
+        ({"prescribed_on": "2024-05-01", "result": SAVE_RESULT}, 422),  # no patient
+        ({"patient_id": 1, "prescribed_on": "12/03/2024", "result": SAVE_RESULT}, 422),
+        ({"patient_id": 1, "prescribed_on": "2024-05-01", "result": {"medications": []}}, 422),
+        (
+            {"new_patient": {"name": "  "}, "prescribed_on": "2024-05-01", "result": SAVE_RESULT},
+            422,
+        ),
+    ],
+)
+def test_save_prescription_rejects_bad_requests(db, body, status):
+    with TestClient(_save_app(db)) as client:
+        assert client.post("/prescriptions", json=body).status_code == status
+
+
+def test_save_prescription_can_be_turned_off(db):
+    with TestClient(_save_app(db, allow_writes=False)) as client:
+        body = {"patient_id": 1, "prescribed_on": "2024-05-01", "result": SAVE_RESULT}
+        assert client.post("/prescriptions", json=body).status_code == 403
+
+
+def test_parse_rx_date():
+    from rxparse.store import parse_rx_date
+
+    assert parse_rx_date("12/03/2024") == "2024-03-12"
+    assert parse_rx_date("5.7.24") == "2024-07-05"
+    assert parse_rx_date("2024-03-12") == "2024-03-12"
+    assert parse_rx_date("31/02/2024") is None and parse_rx_date("March 3") is None

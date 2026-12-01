@@ -14,8 +14,9 @@ any write fails at the database level, whatever the calling code does.
 
 from __future__ import annotations
 
+import re
 import sqlite3
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 from rxparse.schema import ExtractionResult
@@ -149,3 +150,37 @@ def save_result(
 def rx_label(prescription_id: int) -> str:
     """How prescriptions are cited: Rx-17."""
     return f"Rx-{prescription_id}"
+
+
+def list_patients(conn: sqlite3.Connection) -> list[dict]:
+    rows = conn.execute(
+        "SELECT p.id, p.name, p.date_of_birth, p.sex, COUNT(r.id) AS n_prescriptions "
+        "FROM patients p LEFT JOIN prescriptions r ON r.patient_id = p.id "
+        "GROUP BY p.id ORDER BY p.name"
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+_DMY = re.compile(r"^\s*(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2}|\d{4})\s*$")
+_ISO = re.compile(r"^\s*(\d{4})-(\d{1,2})-(\d{1,2})\s*$")
+
+
+def parse_rx_date(text: str | None) -> str | None:
+    """A date as written on a prescription -> ISO, or None.
+
+    Numeric dates are read day first ("12/03/2024" is 12 March), the Indian and British
+    convention this project targets. Anything that isn't a valid date gives None.
+    """
+    if not text:
+        return None
+    if m := _ISO.match(text):
+        y, mo, d = (int(g) for g in m.groups())
+    elif m := _DMY.match(text):
+        d, mo, y = (int(g) for g in m.groups())
+        y += 2000 if y < 100 else 0
+    else:
+        return None
+    try:
+        return date(y, mo, d).isoformat()
+    except ValueError:
+        return None

@@ -21,5 +21,7 @@ ENV HOME=/home/user PATH=/home/user/.local/bin:$PATH
 RUN python -c "import easyocr; easyocr.Reader(['en'], gpu=False, verbose=False)"
 
 COPY --chown=user . .
+# Public demo: visitors can read the prescription store but not write to it.
+ENV RXPARSE_STORE__ALLOW_WRITES=false
 EXPOSE 7860
 CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "7860"]
