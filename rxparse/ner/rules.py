@@ -6,22 +6,28 @@ import re
 from collections.abc import Iterable
 
 from rxparse.ner.base import DrugMatcher, Entity, Extractor
-from rxparse.normalize import FORM_ABBREVIATIONS, FREQUENCY_ABBREVIATIONS
+from rxparse.normalize import FORM_ABBREVIATIONS, FREQUENCY_ABBREVIATIONS, STRENGTH_UNITS
 
 _I = re.IGNORECASE
 
 _FORM_WORDS = "|".join(sorted(FORM_ABBREVIATIONS, key=len, reverse=True))
 FORM_RE = re.compile(rf"\b(?:{_FORM_WORDS})\b\.?", _I)
+# "T. Dolo", "C. Neurokind": capital letter + dot before a word, at the start of an item.
+SHORT_FORM_RE = re.compile(r"(?:^|(?<=[\s\-(>*]))[TC]\.(?=\s*[A-Za-z])", re.MULTILINE)
 
+_NUM = r"(?<![\w.])\d+(?:\.\d+)?"
 STRENGTH_RE = re.compile(
-    r"(?<![\w.])\d+(?:\.\d+)?\s*(?:mg|mcg|µg|ug|gm|g|ml|iu|units?|%)"
-    r"(?:\s*/\s*\d*\s*(?:ml|g))?(?![A-Za-z])",
+    rf"{_NUM}\s*ml\s*/\s*\d+(?:\.\d+)?\s*(?:mg|mcg|g)(?![A-Za-z])"  # 5ml/100mg
+    rf"|{_NUM}\s*{STRENGTH_UNITS}(?:\s*/\s*\d*\s*(?:ml|g))?(?![A-Za-z])",  # 500mg, 400 mg/5 ml
     _I,
 )
 
 _DOSE = r"(?:\d(?:\.\d)?|\d/\d|½)"
+# Abbreviations may be written with dots between letters too: b.d., q.i.d., t.d.s.
 _ABBREV = "|".join(
-    re.escape(k) for k in sorted(FREQUENCY_ABBREVIATIONS, key=len, reverse=True) if " " not in k
+    r"\.?".join(map(re.escape, k))
+    for k in sorted(FREQUENCY_ABBREVIATIONS, key=len, reverse=True)
+    if " " not in k
 )
 FREQUENCY_RE = re.compile(
     "|".join(
@@ -59,14 +65,15 @@ _STOPWORDS = {
     "with", "after", "before", "food", "meal", "meals", "daily", "day", "days", "each", "every",
     "morning", "night", "evening", "noon", "once", "twice", "thrice", "times", "a", "an", "to",
     "in", "on", "at", "no", "x", "mg", "ml", "dr", "date", "age", "name", "patient", "sex",
-    "weight", "total", "qty", "quantity", "per", "if", "needed", "pain", "fever",
+    "weight", "total", "qty", "quantity", "per", "if", "needed", "pain", "fever", "disp",
+    "dispense", "refill", "refills", "signature", "adv", "advice", "plan",
 }  # fmt: skip
-_NOT_DRUG = _STOPWORDS | set(FORM_ABBREVIATIONS) | set(FREQUENCY_ABBREVIATIONS)
+NOT_DRUG = _STOPWORDS | set(FORM_ABBREVIATIONS) | set(FREQUENCY_ABBREVIATIONS)
 _WORD_RE = re.compile(r"[A-Za-z][A-Za-z0-9\-]*")
 
 
 def _is_drug_word(word: str) -> bool:
-    return len(word) >= 3 and word.lower().rstrip(".") not in _NOT_DRUG
+    return len(word) >= 3 and word.lower().rstrip(".") not in NOT_DRUG
 
 
 def _spans(pattern: re.Pattern[str], text: str, label: str) -> list[Entity]:
@@ -154,6 +161,7 @@ class RuleExtractor(Extractor):
             + _spans(ROUTE_RE_I, text, "ROUTE")
             + _spans(ROUTE_RE_CS, text, "ROUTE")
             + _spans(FORM_RE, text, "FORM")
+            + _spans(SHORT_FORM_RE, text, "FORM")
         )
         drugs: list[Entity] = []
         for e in attrs:

@@ -21,7 +21,9 @@ from rxparse.normalize import (
         ("1 - 0 - 1", "twice daily"),
         ("OD", "once daily"),
         ("BD", "twice daily"),
-        ("b.d.", None),  # dotted forms are not in the table; documented limitation
+        ("b.d.", "twice daily"),
+        ("q.i.d.", "four times daily"),
+        ("daily", "once daily"),
         ("TDS", "three times daily"),
         ("QID", "four times daily"),
         ("HS", "at bedtime"),
@@ -51,6 +53,8 @@ def test_normalize_frequency(raw, expected):
         ("Syp", "syrup"),
         ("Inj.", "injection"),
         ("tablets", "tablet"),
+        ("T.", "tablet"),
+        ("C.", "capsule"),
         ("xyz", None),
     ],
 )
@@ -84,6 +88,10 @@ def test_normalize_duration(raw, expected):
         ("100 ug", "100 mcg"),
         ("1000 IU", "1000 IU"),
         ("2%", "2 %"),
+        ("50 milligram", "50 mg"),
+        ("250 mg/5 ml", "250 mg/5 ml"),
+        ("125mg/5mL", "125 mg/5 ml"),
+        ("5ml/250mg", "250 mg/5 ml"),
     ],
 )
 def test_normalize_strength(raw, expected):

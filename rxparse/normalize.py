@@ -22,6 +22,7 @@ FREQUENCY_ABBREVIATIONS = {
     "stat": "immediately",
     "qam": "every morning",
     "qpm": "every evening",
+    "daily": "once daily",
     "once daily": "once daily",
     "once a day": "once daily",
     "twice daily": "twice daily",
@@ -108,8 +109,9 @@ def normalize_frequency(text: str | None) -> str | None:
     if not text:
         return None
     key = _key(text)
-    if key in FREQUENCY_ABBREVIATIONS:
-        return FREQUENCY_ABBREVIATIONS[key]
+    for k in (key, key.replace(".", "")):  # "b.d." and "q.i.d." are written with dots too
+        if k in FREQUENCY_ABBREVIATIONS:
+            return FREQUENCY_ABBREVIATIONS[k]
     if _DOSE_PATTERN.match(key):
         parts = [p.strip() for p in key.split("-")]
         doses = sum(1 for p in parts if p not in ("0", "0.0"))
@@ -122,9 +124,17 @@ def normalize_frequency(text: str | None) -> str | None:
     return None
 
 
+# Single-letter prefixes ("T. Dolo", "C. Neurokind") are common in Indian prescriptions. The
+# extractor only accepts them as capital letter + dot.
+SHORT_FORMS = {"t": "tablet", "c": "capsule"}
+
+
 def normalize_form(text: str | None) -> str | None:
-    """'Tab.' -> 'tablet', 'Cap' -> 'capsule'."""
-    return FORM_ABBREVIATIONS.get(_key(text)) if text else None
+    """'Tab.' -> 'tablet', 'Cap' -> 'capsule', 'T.' -> 'tablet'."""
+    if not text:
+        return None
+    key = _key(text)
+    return FORM_ABBREVIATIONS.get(key) or SHORT_FORMS.get(key)
 
 
 def normalize_route(text: str | None) -> str | None:
@@ -157,16 +167,33 @@ def normalize_duration(text: str | None) -> str | None:
     return f"{n} {unit}{'' if n == 1 else 's'}"
 
 
-_STRENGTH = re.compile(r"(\d+(?:\.\d+)?)\s*(mg|mcg|µg|ug|g|gm|ml|iu|units?|%)", re.IGNORECASE)
-_STRENGTH_UNIT = {"ug": "mcg", "µg": "mcg", "gm": "g", "iu": "IU", "unit": "units"}
+STRENGTH_UNITS = r"(?:milligrams?|micrograms?|mcg|mg|µg|ug|gm|g|ml|iu|units?|%)"
+_NUM = r"\d+(?:\.\d+)?"
+_STRENGTH = re.compile(rf"({_NUM})\s*({STRENGTH_UNITS})", re.IGNORECASE)
+# "400 mg/5 ml" and the volume-first "5ml/100mg" often written on syrup prescriptions.
+_PER_VOLUME = re.compile(rf"({_NUM})\s*({STRENGTH_UNITS})\s*/\s*({_NUM})?\s*(ml|g)\b", re.I)
+_VOLUME_FIRST = re.compile(rf"({_NUM})\s*ml\s*/\s*({_NUM})\s*(mg|mcg|g)\b", re.I)
+_STRENGTH_UNIT = {
+    "ug": "mcg", "µg": "mcg", "gm": "g", "iu": "IU", "unit": "units", "milligram": "mg",
+    "milligrams": "mg", "microgram": "mcg", "micrograms": "mcg",
+}  # fmt: skip
+
+
+def _unit(u: str) -> str:
+    u = u.lower()
+    return _STRENGTH_UNIT.get(u, u)
 
 
 def normalize_strength(text: str | None) -> str | None:
-    """'500MG' -> '500 mg', '0.125mg' -> '0.125 mg'."""
+    """'500MG' -> '500 mg', '50 milligram' -> '50 mg', '5ml/100mg' -> '100 mg/5 ml'."""
     if not text:
         return None
+    if m := _VOLUME_FIRST.search(text):
+        return f"{m.group(2)} {_unit(m.group(3))}/{m.group(1)} ml"
+    if m := _PER_VOLUME.search(text):
+        volume = f"{m.group(3)} " if m.group(3) else ""
+        return f"{m.group(1)} {_unit(m.group(2))}/{volume}{m.group(4).lower()}"
     m = _STRENGTH.search(text)
     if not m:
         return text.strip() or None
-    unit = m.group(2).lower()
-    return f"{m.group(1)} {_STRENGTH_UNIT.get(unit, unit)}"
+    return f"{m.group(1)} {_unit(m.group(2))}"

@@ -95,3 +95,27 @@ def test_metadata():
     assert date == "12/03/2024"
     assert extract_metadata("date 1 Nov 1994")[1] == "1 Nov 1994"
     assert extract_metadata("nothing here") == (None, None)
+
+
+def test_single_letter_form_prefixes():
+    result = meds("T. Pantop 40mg OD\nC. Omez 20 mg BD")
+    assert [(m.drug, m.form) for m in result] == [("Pantop", "tablet"), ("Omez", "capsule")]
+
+
+def test_single_letters_without_dot_are_not_forms():
+    assert ("FORM", "T") not in ents("Vitamin T gel")
+
+
+def test_dotted_abbreviation_and_per_volume_strength():
+    [m] = meds("Syp. Amoxyclav 228.5 mg/5 ml 5 ml t.d.s. x 5 days")
+    assert m.strength == "228.5 mg/5 ml"
+    assert m.frequency_normalized == "three times daily"
+
+
+def test_volume_first_strength():
+    [m] = meds("Syr. Calpol (5ml/120mg) 4ml BD")
+    assert m.strength == "120 mg/5 ml"
+
+
+def test_dispense_line_is_not_a_drug():
+    assert meds("Disp: 100 mL") == []

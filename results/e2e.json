@@ -1,0 +1,68 @@
+{
+  "gold_text/rules": {
+    "field_accuracy": 0.6864,
+    "per_field": {
+      "drug": 0.5333,
+      "strength": 0.8182,
+      "form": 0.7812,
+      "frequency_normalized": 0.6129,
+      "duration": 0.8125,
+      "route": 0.7391
+    },
+    "medication_recall": 0.6,
+    "medication_precision": 0.9643,
+    "fully_correct_medications": 0.4667,
+    "n_gold_medications": 45,
+    "n_pred_medications": 28
+  },
+  "n_images": 28,
+  "n_reviewed": 0,
+  "easyocr/rules": {
+    "field_accuracy": 0.0,
+    "per_field": {
+      "drug": 0.0,
+      "strength": 0.0,
+      "form": 0.0,
+      "frequency_normalized": 0.0,
+      "duration": 0.0,
+      "route": 0.0
+    },
+    "medication_recall": 0.0,
+    "medication_precision": 0.0,
+    "fully_correct_medications": 0.0,
+    "n_gold_medications": 45,
+    "n_pred_medications": 2
+  },
+  "gold_text/rules+lexicon": {
+    "field_accuracy": 0.7101,
+    "per_field": {
+      "drug": 0.4889,
+      "strength": 0.8636,
+      "form": 0.8438,
+      "frequency_normalized": 0.6774,
+      "duration": 0.8125,
+      "route": 0.7826
+    },
+    "medication_recall": 0.6667,
+    "medication_precision": 0.7692,
+    "fully_correct_medications": 0.3778,
+    "n_gold_medications": 45,
+    "n_pred_medications": 39
+  },
+  "easyocr/rules+lexicon": {
+    "field_accuracy": 0.0178,
+    "per_field": {
+      "drug": 0.0444,
+      "strength": 0.0,
+      "form": 0.0,
+      "frequency_normalized": 0.0323,
+      "duration": 0.0,
+      "route": 0.0
+    },
+    "medication_recall": 0.0444,
+    "medication_precision": 0.25,
+    "fully_correct_medications": 0.0,
+    "n_gold_medications": 45,
+    "n_pred_medications": 8
+  }
+}
