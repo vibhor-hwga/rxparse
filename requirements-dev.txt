@@ -1,5 +1,7 @@
 -r requirements.txt
+-r requirements-serve.txt
 ruff>=0.6
 pytest>=8.0
+httpx>=0.27
 jiwer>=3.0
 seqeval>=1.2

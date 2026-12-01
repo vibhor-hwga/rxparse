@@ -1,0 +1,12 @@
+.git
+.venv
+**/__pycache__
+.ruff_cache
+.pytest_cache
+data/raw
+data/cache
+data/annotations
+data/synthetic
+models/*/checkpoints
+notebooks
+*.zip

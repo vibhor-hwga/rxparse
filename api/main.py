@@ -1,0 +1,120 @@
+"""HTTP API and demo page.
+
+uvicorn api.main:app --port 8000
+POST /extract        multipart image -> ExtractionResult JSON
+POST /extract/debug  same, plus OCR word boxes and entity spans (used by the demo page)
+GET  /health         engine/extractor info
+GET  /               demo page (app/static/index.html)
+"""
+
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from rxparse import __version__
+from rxparse.config import load_settings
+from rxparse.pipeline import Pipeline, PipelineRun
+from rxparse.schema import ExtractionResult
+
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+Upload = Annotated[UploadFile, File(description="Prescription image (JPEG, PNG, WebP, BMP)")]
+STATIC_DIR = Path(__file__).resolve().parent.parent / "app" / "static"
+DISCLAIMER = (
+    "Portfolio/research project. Not a medical device; outputs must not be used for dispensing "
+    "or clinical decisions."
+)
+
+
+class Health(BaseModel):
+    status: str
+    version: str
+    ocr_engine: str
+    extractor: str
+    lexicon_size: int
+
+
+class DebugWord(BaseModel):
+    text: str
+    box: tuple[int, int, int, int]
+    confidence: float
+
+
+class DebugEntity(BaseModel):
+    label: str
+    start: int
+    end: int
+    text: str
+
+
+class DebugResult(BaseModel):
+    result: ExtractionResult
+    words: list[DebugWord]
+    entities: list[DebugEntity]
+    image_width: int  # size of the preprocessed image the boxes refer to
+    image_height: int
+
+
+def create_app(pipeline: Pipeline | None = None) -> FastAPI:
+    """Build the app. Models load once at startup; tests can pass a ready-made pipeline."""
+    state: dict[str, Pipeline] = {}
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        state["pipeline"] = pipeline or Pipeline(load_settings())
+        yield
+        state.clear()
+
+    app = FastAPI(title="RxParse", version=__version__, description=DISCLAIMER, lifespan=lifespan)
+
+    def run(image: UploadFile) -> PipelineRun:
+        data = image.file.read(MAX_UPLOAD_BYTES + 1)
+        if len(data) > MAX_UPLOAD_BYTES:
+            raise HTTPException(413, "Image larger than 10 MB")
+        if not data:
+            raise HTTPException(400, "Empty upload")
+        try:
+            return state["pipeline"].run_detailed(data)
+        except ValueError as exc:
+            raise HTTPException(400, f"Could not read image: {exc}") from exc
+
+    @app.get("/health", response_model=Health)
+    def health() -> Health:
+        p = state["pipeline"]
+        return Health(
+            status="ok",
+            version=__version__,
+            ocr_engine=p.engine.name,
+            extractor=p.extractor.name,
+            lexicon_size=len(p.lexicon) if p.lexicon else 0,
+        )
+
+    # Plain `def` endpoints: FastAPI runs them in a thread pool, so CPU-bound OCR doesn't block
+    # the event loop.
+    @app.post("/extract", response_model=ExtractionResult)
+    def extract(image: Upload) -> ExtractionResult:
+        return run(image).result
+
+    @app.post("/extract/debug", response_model=DebugResult)
+    def extract_debug(image: Upload) -> DebugResult:
+        r = run(image)
+        h, w = r.image.shape[:2]
+        return DebugResult(
+            result=r.result,
+            words=[DebugWord(text=x.text, box=x.box, confidence=x.confidence) for x in r.ocr.words],
+            entities=[DebugEntity(**vars(e)) for e in r.entities],
+            image_width=w,
+            image_height=h,
+        )
+
+    if STATIC_DIR.exists():
+        app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="demo")
+    return app
+
+
+app = create_app()

@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RxParse: prescription OCR + NER demo</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e4e3de;
+    --accent: #2f5d8a; --warn-bg: #fff6e0; --warn-ink: #6a4a00;
+    --DRUG: #c2410c; --STRENGTH: #1d4ed8; --FORM: #7c3aed; --FREQUENCY: #047857;
+    --DURATION: #b45309; --ROUTE: #be185d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161615; --panel: #1f1f1d; --ink: #ecebe6; --muted: #9b9a93; --line: #34332f;
+      --accent: #8db4dd; --warn-bg: #3a3016; --warn-ink: #f2d58a;
+      --DRUG: #fb923c; --STRENGTH: #93b4ff; --FORM: #c4a5ff; --FREQUENCY: #5fd3a6;
+      --DURATION: #f5b55a; --ROUTE: #f383b8;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+         background: var(--bg); color: var(--ink); }
+  header { padding: 20px 28px 8px; }
+  h1 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.01em; }
+  header p { margin: 4px 0 0; color: var(--muted); }
+  .warn { margin: 12px 28px 0; padding: 10px 14px; border-radius: 8px; background: var(--warn-bg);
+          color: var(--warn-ink); font-size: 14px; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px;
+         padding: 20px 28px 40px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+            padding: 16px; min-width: 0; }
+  h2 { margin: 0 0 10px; font-size: 13px; font-weight: 600; text-transform: uppercase;
+       letter-spacing: 0.05em; color: var(--muted); }
+  .drop { border: 1.5px dashed var(--line); border-radius: 8px; padding: 22px; text-align: center;
+          color: var(--muted); cursor: pointer; }
+  .drop.over { border-color: var(--accent); color: var(--accent); }
+  .drop input { display: none; }
+  .stage { position: relative; margin-top: 14px; display: none; }
+  .stage img { display: block; width: 100%; height: auto; border-radius: 6px; }
+  .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .stage rect { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+  .toggle { margin-top: 8px; font-size: 13px; color: var(--muted); }
+  .status { margin-top: 10px; font-size: 14px; color: var(--muted); min-height: 1.5em; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 10px; font-size: 13px; }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px;
+                         border-radius: 2px; margin-right: 6px; background: var(--c); }
+  .text { white-space: pre-wrap; font: 13.5px/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace;
+          background: var(--bg); border-radius: 6px; padding: 10px 12px; max-height: 280px;
+          overflow: auto; }
+  mark { background: none; color: var(--c); border-bottom: 2px solid var(--c); font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 4px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; color: var(--muted); font-size: 12.5px; }
+  td small { color: var(--muted); }
+  .num { font-variant-numeric: tabular-nums; }
+  pre.json { margin: 0; font: 12.5px/1.5 ui-monospace, Consolas, monospace; background: var(--bg);
+             border-radius: 6px; padding: 10px 12px; max-height: 320px; overflow: auto; }
+  .meta { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin: 8px 0; }
+  .empty { color: var(--muted); font-size: 14px; }
+  .block + .block { margin-top: 18px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>RxParse</h1>
+  <p>Prescription image → OCR → entity extraction → structured JSON.</p>
+</header>
+<div class="warn" role="note">
+  Portfolio/research project. Not a medical device; outputs must not be used for dispensing or
+  clinical decisions. Don't upload real patient documents.
+</div>
+<main>
+  <section>
+    <h2>Image</h2>
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept="image/*">
+      Drop a prescription image here, or click to choose one
+    </label>
+    <div class="stage" id="stage">
+      <img id="img" alt="Uploaded prescription">
+      <svg id="boxes" preserveAspectRatio="none"></svg>
+    </div>
+    <label class="toggle"><input type="checkbox" id="showBoxes" checked> Show OCR boxes</label>
+    <div class="status" id="status" aria-live="polite"></div>
+  </section>
+
+  <section>
+    <div class="block">
+      <h2>Medications</h2>
+      <div id="meds" class="empty">Results appear here.</div>
+      <div class="meta" id="meta"></div>
+    </div>
+    <div class="block">
+      <h2>OCR text with entities</h2>
+      <div class="legend" id="legend"></div>
+      <div class="text" id="text"><span class="empty">—</span></div>
+    </div>
+    <div class="block">
+      <h2>JSON</h2>
+      <pre class="json" id="json">—</pre>
+    </div>
+  </section>
+</main>
+<script>
+const LABELS = ["DRUG", "STRENGTH", "FORM", "FREQUENCY", "DURATION", "ROUTE"];
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+$("legend").innerHTML = LABELS.map((l) => `<span style="--c:var(--${l})">${l.toLowerCase()}</span>`).join("");
+
+const drop = $("drop");
+["dragenter", "dragover"].forEach((e) => drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach((e) => drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", (ev) => ev.dataTransfer.files[0] && run(ev.dataTransfer.files[0]));
+$("file").addEventListener("change", (ev) => ev.target.files[0] && run(ev.target.files[0]));
+$("showBoxes").addEventListener("change", (ev) => { $("boxes").style.display = ev.target.checked ? "" : "none"; });
+
+async function run(file) {
+  $("img").src = URL.createObjectURL(file);
+  $("stage").style.display = "block";
+  $("boxes").innerHTML = "";
+  $("status").textContent = "Running OCR and extraction… (CPU: a few seconds to a minute)";
+  const form = new FormData();
+  form.append("image", file);
+  try {
+    const resp = await fetch("extract/debug", { method: "POST", body: form });
+    const body = await resp.json();
+    if (!resp.ok) throw new Error(body.detail || resp.statusText);
+    render(body);
+    const t = body.result.timings_ms;
+    $("status").textContent = `Done in ${Math.round(t.preprocess + t.ocr + t.ner)} ms.`;
+  } catch (err) {
+    $("status").textContent = `Error: ${err.message}`;
+  }
+}
+
+function render({ result, words, entities, image_width, image_height }) {
+  const svg = $("boxes");
+  svg.setAttribute("viewBox", `0 0 ${image_width} ${image_height}`);
+  svg.innerHTML = words.map((w) => {
+    const [x0, y0, x1, y1] = w.box;
+    return `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}"><title>${esc(w.text)} (${w.confidence.toFixed(2)})</title></rect>`;
+  }).join("");
+
+  const text = result.raw_text;
+  let html = "", pos = 0;
+  for (const e of [...entities].sort((a, b) => a.start - b.start)) {
+    if (e.start < pos) continue;
+    html += esc(text.slice(pos, e.start));
+    html += `<mark style="--c:var(--${e.label})" title="${e.label}">${esc(text.slice(e.start, e.end))}</mark>`;
+    pos = e.end;
+  }
+  $("text").innerHTML = (html + esc(text.slice(pos))) || '<span class="empty">No text found.</span>';
+
+  const meds = result.medications;
+  $("meds").className = meds.length ? "" : "empty";
+  $("meds").innerHTML = meds.length ? `<table>
+    <thead><tr><th>Drug</th><th>Strength</th><th>Form</th><th>Frequency</th><th>Duration</th><th>Route</th></tr></thead>
+    <tbody>${meds.map((m) => `<tr>
+      <td>${esc(m.drug)}${m.drug_raw_ocr && m.drug_raw_ocr !== m.drug ? `<br><small>OCR: ${esc(m.drug_raw_ocr)}</small>` : ""}
+          ${m.match_score != null ? `<br><small class="num">lexicon ${m.match_score.toFixed(2)}</small>` : ""}</td>
+      <td>${esc(m.strength) || "—"}</td><td>${esc(m.form) || "—"}</td>
+      <td>${esc(m.frequency_normalized || m.frequency) || "—"}${m.frequency && m.frequency_normalized ? `<br><small>${esc(m.frequency)}</small>` : ""}</td>
+      <td>${esc(m.duration) || "—"}</td><td>${esc(m.route) || "—"}</td></tr>`).join("")}</tbody></table>`
+    : "No medications found.";
+  const conf = result.ocr_confidence;
+  $("meta").innerHTML = [
+    conf != null ? `OCR confidence <span class="num">${conf.toFixed(2)}</span>` : "",
+    result.doctor ? `Doctor: ${esc(result.doctor)}` : "",
+    result.date ? `Date: ${esc(result.date)}` : "",
+  ].filter(Boolean).join("");
+  $("json").textContent = JSON.stringify(result, null, 2);
+}
+</script>
+</body>
+</html>
