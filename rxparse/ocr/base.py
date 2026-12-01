@@ -18,6 +18,10 @@ class OCRWord:
 @dataclass
 class OCRResult:
     lines: list[list[OCRWord]] = field(default_factory=list)
+    # Structured output from engines that also extract medications (the Gemini engine).
+    extraction: dict | None = None
+    # False when word confidences are placeholders (an LLM gives none).
+    has_confidence: bool = True
 
     @property
     def words(self) -> list[OCRWord]:
@@ -31,7 +35,7 @@ class OCRResult:
     def confidence(self) -> float | None:
         """Mean word confidence weighted by word length."""
         words = [w for w in self.words if w.text.strip()]
-        if not words:
+        if not words or not self.has_confidence:
             return None
         total = sum(len(w.text) for w in words)
         return sum(w.confidence * len(w.text) for w in words) / total
@@ -63,3 +67,16 @@ class OCREngine(ABC):
     @abstractmethod
     def read(self, image: np.ndarray) -> OCRResult:
         """Run OCR on a grayscale or BGR image."""
+
+
+class UnavailableEngine(OCREngine):
+    """Stands in when no OCR engine can run (e.g. Gemini without an API key and no EasyOCR
+    installed), or when only the text stages are needed. Reading an image raises RuntimeError."""
+
+    name = "unavailable"
+
+    def __init__(self, reason: str = "Image reading is unavailable") -> None:
+        self.reason = reason
+
+    def read(self, image: np.ndarray) -> OCRResult:
+        raise RuntimeError(self.reason)

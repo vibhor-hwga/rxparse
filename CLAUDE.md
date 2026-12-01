@@ -69,6 +69,8 @@ image ─► preprocess ─► OCR ─► post-OCR correction ─► NER ─► 
 ## Evaluation (required; numbers go in README)
 - `eval/ocr_eval.py`: CER and WER per OCR engine, with and without preprocessing.
 - `eval/ner_eval.py`: entity-level precision/recall/F1 (`seqeval`), per entity type, rules vs transformer.
+- `eval/bot_eval.py` (M7): query-bot answer accuracy, citation precision/recall, refusal accuracy
+  and false-refusal rate on a fixed 40-question set; expected answers computed from the seeded DB.
 - `eval/e2e_eval.py`: field-level accuracy on the final JSON (was each medication's drug/strength/frequency right?),
   run on raw images, so OCR errors propagate. This is the headline number.
 - Results written to `results/*.json`; `scripts/make_results_table.py` renders the README table.
@@ -81,7 +83,8 @@ image ─► preprocess ─► OCR ─► post-OCR correction ─► NER ─► 
 
 ## Repo layout
 ```
-rxparse/            # package: preprocess, ocr/, correct, ner/, normalize, pipeline, schema
+rxparse/            # package: preprocess, ocr/, correct, ner/, normalize, pipeline, schema,
+                    #   store (SQLite), bot/ (query bot, M7)
 api/                # FastAPI app
 app/                # Streamlit/Gradio demo
 eval/               # evaluation scripts
@@ -107,6 +110,11 @@ data/ results/      # git-ignored except small samples / results JSON
 - **M5 – Serve**: FastAPI + Docker + demo app, deployed to HF Spaces.
 - **M6 – Polish**: README with architecture diagram, results table, demo GIF, limitations section
   (handwriting quality, unseen drug names, not for clinical use).
+- **M7 – Prescription store + query bot**: save pipeline output to SQLite (patients, prescriptions,
+  medications; patient names and dates are synthetic, never from real images). A query bot answers
+  questions using LLM tool calling with read-only tools only, cites prescription IDs in every
+  answer, and refuses medical-advice questions. Eval: 40 questions with expected answers
+  (`eval/bot_eval.py`), scored on answer accuracy, citation accuracy and refusal accuracy.
 
 ## Disclaimer to keep in README and demo
 Portfolio/research project. Not a medical device; outputs must not be used for dispensing or clinical decisions.

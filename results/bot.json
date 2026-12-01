@@ -1,0 +1,24 @@
+{
+  "answer_accuracy": 1.0,
+  "by_type": {
+    "count": 1.0,
+    "lookup": 1.0,
+    "multi_step": 1.0,
+    "not_found": 1.0,
+    "refusal": 1.0
+  },
+  "citation_precision": 1.0,
+  "citation_coverage": 0.8462,
+  "unverified_citations": 0,
+  "refusal_recall": 1.0,
+  "refused_by_precheck": 6,
+  "false_refusal_rate": 0.0,
+  "mean_tool_calls": 1.05,
+  "mean_seconds": 2.22,
+  "errors": 0,
+  "n_questions": 40,
+  "model": "gemini-3.5-flash-lite",
+  "models_used": [
+    "gemini-3.5-flash-lite"
+  ]
+}

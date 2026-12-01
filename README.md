@@ -1,9 +1,10 @@
-# RxParse — Prescription OCR + NER Pipeline
+# Prescription Reader — Prescription OCR + NER Pipeline
 
 Takes a photo or scan of a medical prescription and returns structured JSON: medicines, strength,
 dosage form, frequency, duration and route, plus doctor and date where present. Handles Indian
 prescription conventions (`1-0-1`, `OD/BD/TDS/HS/SOS`, `x 5 days`, `5/7`, `Tab./Cap./Syp./Inj.`,
-`T.`/`C.`) as well as Western ones (`q.i.d.`, `q8h`, `PO`).
+`T.`/`C.`) as well as Western ones (`q.i.d.`, `q8h`, `PO`). The Python package and commands are
+named `rxparse`.
 
 > **Disclaimer:** Portfolio/research project. Not a medical device; outputs must not be used for
 > dispensing or clinical decisions.
@@ -43,8 +44,11 @@ flowchart LR
     B --> C{"OCR engine"}
     C -->|baseline| C1[EasyOCR]
     C -->|handwriting| C2["EasyOCR detector<br/>+ TrOCR-small-handwritten"]
+    C -->|vision LLM| C3["Gemini<br/>(transcription + medications)"]
     C1 --> D["Entity extraction"]
     C2 --> D
+    C3 --> D
+    C3 -.->|llm extractor| E
     D -->|baseline| D1["Rules<br/>(regex + drug lexicon)"]
     D -->|model| D2["BioBERT token classifier<br/>(BIO: DRUG, STRENGTH, FORM,<br/>FREQUENCY, DURATION, ROUTE)"]
     D1 --> E["Group into medications<br/>+ lexicon correction<br/>(rapidfuzz, 8.5k names)"]
@@ -106,6 +110,23 @@ Test set: **28 real images** (fixed seed; never used for training). Labels: **0/
 | easyocr | light | 0.619 | 1.026 | 21.6% |
 | easyocr | full | 0.635 | 1.043 | 19.6% |
 | trocr | light | 0.588 | 0.955 | 17.6% |
+
+**Query bot** (M7; 40 questions on the synthetic prescription store, model `gemini-3.5-flash-lite`):
+
+| Metric | Value |
+|---|---|
+| **Answer accuracy** | **100.0%** |
+| — count | 100.0% |
+| — lookup | 100.0% |
+| — multi step | 100.0% |
+| — not found | 100.0% |
+| — refusal | 100.0% |
+| Citation precision | 100.0% |
+| Citation coverage (answerable questions) | 84.6% |
+| Made-up citations (not in any tool result) | 0 |
+| Refusal recall (advice questions) | 100.0% (6 caught by the keyword pre-check) |
+| False refusals (other questions) | 0.0% |
+| Mean tool calls / seconds per question | 1.05 / 2.22 |
 <!-- results:end -->
 
 ### How to read these numbers
@@ -150,6 +171,20 @@ python -m rxparse my_rx.jpg --engine trocr                 # handwriting OCR (sl
 python -m rxparse my_rx.jpg --extractor transformer        # needs a trained model (below)
 ```
 
+**Gemini (vision LLM) mode.** Google's Gemini reads the image in one API call and returns both a
+transcription and the medications. Get a free API key at [Google AI Studio](https://aistudio.google.com/apikey), then:
+
+```bash
+export GEMINI_API_KEY=...                                  # PowerShell: $env:GEMINI_API_KEY="..."
+python -m rxparse my_rx.jpg --engine gemini                # Gemini transcribes, rules extract
+python -m rxparse my_rx.jpg --engine gemini --extractor llm   # Gemini extracts too
+```
+
+Both modes run the same normalization and lexicon correction as the local pipeline, so the
+evaluation compares them on equal terms. Gemini gives no word boxes or confidence scores, so
+`ocr_confidence` is `null` and the demo shows no box overlay. **Privacy:** on the free tier, Google
+may use what you send to improve its products. Use synthetic or redacted images only.
+
 **API + demo page**
 
 ```bash
@@ -159,30 +194,107 @@ curl -F "image=@samples/synthetic_rx.png" http://localhost:8000/extract
 curl http://localhost:8000/health
 ```
 
-**Docker** (also the Hugging Face Spaces setup: Docker SDK, port 7860)
+**Public demo (Render, free).** `Dockerfile.public` is a slim image for the public site: Gemini
+does the reading and the bot, so it has no PyTorch or EasyOCR (a few hundred MB instead of
+several GB) and fits a free web service. The synthetic store is seeded at build time and the
+visitor limits below are switched on. `render.yaml` describes the service.
+
+1. Push the repo to GitHub.
+2. On [render.com](https://render.com): *New → Blueprint*, pick the repo and branch. Render reads
+   `render.yaml` and asks for `GEMINI_API_KEY`; paste your key there (it's stored as a secret on
+   Render, never in git).
+3. When the build finishes, open the service URL. Free services sleep after a period without
+   visitors and take about a minute to wake.
+
+Without `GEMINI_API_KEY` the slim app still starts, but image reading and the bot report
+themselves as unavailable.
 
 ```bash
-docker build -t rxparse .
-docker run -p 7860:7860 rxparse
-docker run -p 7860:7860 -e RXPARSE_OCR__ENGINE=trocr rxparse
+docker build -f Dockerfile.public -t prescription-reader .        # run it yourself
+docker run -p 10000:10000 -e GEMINI_API_KEY=... prescription-reader   # http://localhost:10000
 ```
 
-**Deploy to Hugging Face Spaces.** Create a Space with the *Docker* SDK. Push this repo to it,
-with these lines added at the top of the Space's `README.md`:
+**Full image.** `Dockerfile` adds PyTorch and EasyOCR (EasyOCR fallback when there's no key, and
+TrOCR / BioBERT if configured), with the same public-demo settings. Hugging Face Docker Spaces
+can run it, but they now need a PRO subscription on the free CPU tier;
+`python -m scripts.deploy_space --space <username>/<name>` uploads it (after `hf auth login`).
 
-```yaml
----
-title: RxParse
-sdk: docker
-app_port: 7860
----
-```
+**Public-demo protections** (set in both Dockerfiles; all off when running locally):
 
-The first build takes about 10 minutes, mostly installing CPU PyTorch. The free CPU tier runs
-EasyOCR in a few seconds per image; TrOCR is much slower there.
+| Guard | Setting | Value |
+|---|---|---|
+| Image reads per visitor per hour | `limits.extract_per_hour` | 15 |
+| Bot questions per visitor per hour | `limits.ask_per_hour` | 30 |
+| Saved prescriptions per visitor per hour | `limits.save_per_hour` | 5 |
+| Gemini-backed requests per day, all visitors | `limits.gemini_daily_cap` | 300 |
+| Patients / prescriptions in the store | `store.max_patients`, `store.max_prescriptions` | 150 / 300 |
+| Visitor data cleared (back to the seeded store) | `store.reset_every_hours` | 24 |
+
+- The Gemini key lives only on the server, as a secret on the host; the page never sees it.
+- Visitors are told the limits on the page. Over a limit they get a plain message
+  (HTTP 429/409), not an error page.
+- Visitors are identified by IP. Behind the host's proxy the IP comes from `X-Forwarded-For`,
+  using only the entry the proxy itself adds (`limits.trusted_proxy_hops`), so a visitor can't
+  dodge the limits by sending a fake header. `GET /health` shows the IP the limits see: after
+  deploying, check it shows your own address, not a proxy's.
+- Limits are kept in memory (one worker), so they reset if the service restarts. The disk isn't
+  persistent on free hosts either: a restart also rebuilds the store from the seed.
+- Uploaded images are never stored. Sample buttons let visitors try the demo without uploading
+  anything. On Gemini's free tier, Google may use uploads to improve its products, which is why
+  the page asks for synthetic images only.
 
 Any config value can be overridden with an environment variable, e.g.
-`RXPARSE_NER__EXTRACTOR=transformer RXPARSE_NER__MODEL_ID=<hub-user>/rxparse-ner`.
+`RXPARSE_LIMITS__ASK_PER_HOUR=10` or `RXPARSE_STORE__ALLOW_WRITES=false` for a read-only demo.
+
+## Prescription store and query bot (M7)
+
+Pipeline output can be saved to SQLite (`patients`, `prescriptions`, `medications`) and queried in
+plain English. All patients, doctors and dates in the store are **synthetic**: the seed script
+renders invented prescriptions as images, runs them through the real pipeline, and stores what the
+pipeline read. No real image is ever linked to a name.
+
+```bash
+python -m scripts.seed_db                     # 20 patients, 60 prescriptions (EasyOCR, ~10 min CPU)
+python -m scripts.seed_db --source text       # faster: skip rendering and OCR
+python -m rxparse my_rx.png --save --patient-id 3 --date 2024-05-01   # store one result
+
+python -m rxparse.bot "Which drugs was Anya Pillai prescribed in April 2024?"
+curl -X POST localhost:8000/ask -H "Content-Type: application/json" \
+     -d '{"question": "How many prescriptions include Amoxicillin?"}'
+```
+
+**Saving from the demo page.** After reading an image, the page shows a *Save to records* form:
+pick an existing patient or create a new one, check the prescription date and doctor (filled in
+from the image when the pipeline found them), and save. The new prescription gets an `Rx-N` id the
+bot can answer questions about straight away. The patient's name is never read from the image;
+you type it. In the public demo, saving is limited per visitor, the store has a size cap, and
+visitor data is cleared every 24 hours (see the protections table above); `store.allow_writes`
+turns saving off entirely. Saving changes the database the bot's
+eval questions were built from, so `eval.bot_eval` will ask you to re-seed before it runs.
+
+How the bot works:
+
+- **Tool calling with read-only tools only.** Gemini chooses from five tools (`find_patients`,
+  `list_prescriptions`, `get_prescription`, `search_medications`, `drug_counts`). Each runs one
+  fixed, parameterized query; the model never writes SQL. The database is opened in SQLite's
+  read-only mode, so even a buggy tool can't change it.
+- **Citations.** Every answer cites the prescriptions it relies on (`[Rx-17]`). After answering,
+  each cited id is checked against the ids the tools actually returned for that question; any
+  that weren't are flagged as unverified.
+- **No medical advice.** Questions about whether to take, stop or change a medicine, safety, side
+  effects, interactions or alternatives get a fixed refusal. A keyword pre-check catches obvious
+  cases without calling the model; the system prompt covers the rest. Factual questions about what
+  a prescription says are still answered.
+- **Evaluation.** `eval/bot_questions.jsonl` holds 40 questions (12 lookups, 8 counts, 6
+  multi-step, 6 with no answer in the records, 8 medical-advice). Expected answers are computed by
+  SQL from the seeded database, and scoring is deterministic (no LLM judge). Results are in the
+  table above.
+
+How to read the bot numbers: the questions come from templates over clean synthetic data (EasyOCR
+read all 156 seeded medications correctly), so this measures tool use, citation and refusal
+behaviour, not robustness to messy real-world questions. The weak spot is citation coverage: when
+asked how many prescriptions a patient has, the model gives the right count but often cites none.
+The prompt was not tuned on these 40 questions; doing so would need a separate held-out set.
 
 ## Reproducing the evaluation
 
@@ -196,6 +308,10 @@ python -m eval.ocr_eval --engines easyocr trocr
 python -m eval.ner_eval --systems rules rules+lexicon transformer
 python -m eval.e2e_eval --engine easyocr --system rules+lexicon   # one row per run
 python -m eval.e2e_eval --gold-text --system rules+lexicon
+python -m eval.ocr_eval --engines gemini --variants light       # needs GEMINI_API_KEY
+python -m eval.e2e_eval --engine gemini --system llm+lexicon    # one cached API call per image
+python -m scripts.make_bot_questions                     # after seeding: 40 questions + expected answers
+python -m eval.bot_eval                                    # query bot, needs GEMINI_API_KEY
 python -m scripts.make_results_table                       # rewrites the tables above
 ```
 
@@ -214,11 +330,13 @@ python -m scripts.train_ner --epochs 2 --push-to-hub <user>/rxparse-ner   # afte
 ## Project layout
 
 ```
-rxparse/            package: preprocess, ocr/, ner/, correct, normalize, pipeline, schema, config
+rxparse/            package: preprocess, ocr/, ner/, correct, normalize, pipeline, schema, config,
+                    store (SQLite), bot/ (query bot)
 api/                FastAPI app (also serves the demo page)
 app/static/         demo page (plain HTML/JS, no build step)
 eval/               OCR, NER and end-to-end evaluation
-scripts/            splits, lexicon, synthetic data, training, results table, sample image
+scripts/            splits, lexicon, synthetic data, training, results table, sample image,
+                    store seeding, bot questions
 tests/              pytest: normalization, rules, schema, config, pipeline, API
 configs/            default.yaml
 data/lexicon/       drug-name lexicon (public domain, FDA NDC); all other data/ is git-ignored

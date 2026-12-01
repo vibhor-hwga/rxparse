@@ -1,0 +1,14 @@
+# Render Blueprint for the public demo: render.com -> New -> Blueprint -> pick this repo.
+# The Gemini key is entered in the Render dashboard when the Blueprint is created (sync: false
+# keeps it out of this file and out of git).
+services:
+  - type: web
+    name: prescription-reader
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile.public
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false

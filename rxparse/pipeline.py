@@ -11,6 +11,7 @@ import numpy as np
 from rxparse.config import Settings, load_settings
 from rxparse.correct import Lexicon, LexiconMatcher, correct_medications
 from rxparse.ner import Entity, build_extractor, extract_metadata, to_medications
+from rxparse.ner.llm import LLMExtractor
 from rxparse.ocr import OCREngine, OCRResult, build_engine
 from rxparse.preprocess import load_image, preprocess
 from rxparse.schema import ExtractionResult, Timings
@@ -31,6 +32,12 @@ class Pipeline:
 
     def __init__(self, settings: Settings | None = None, engine: OCREngine | None = None) -> None:
         self.settings = settings or load_settings()
+        if (
+            self.settings.ner.extractor == "llm"
+            and engine is None
+            and self.settings.ocr.engine != "gemini"
+        ):
+            raise ValueError("ner.extractor 'llm' needs ocr.engine 'gemini'")
         self.engine = engine or build_engine(self.settings.ocr)
         corr = self.settings.correction
         self.lexicon = (
@@ -50,7 +57,7 @@ class Pipeline:
         t1 = time.perf_counter()
         ocr = self.engine.read(image)
         t2 = time.perf_counter()
-        result, entities = self.parse_text(ocr.text, ocr.confidence)
+        result, entities = self.parse_text(ocr.text, ocr.confidence, ocr.extraction)
         t3 = time.perf_counter()
         result.timings_ms = Timings(
             preprocess=round((t1 - t0) * 1000, 1),
@@ -60,12 +67,23 @@ class Pipeline:
         return PipelineRun(result=result, image=image, ocr=ocr, entities=entities)
 
     def parse_text(
-        self, text: str, ocr_confidence: float | None = None
+        self, text: str, ocr_confidence: float | None = None, extraction: dict | None = None
     ) -> tuple[ExtractionResult, list[Entity]]:
-        """Run the text-only stages (NER, lexicon correction, normalization)."""
-        entities = self.extractor.extract(text)
+        """Run the stages after OCR (NER, lexicon correction, normalization).
+
+        `extraction` is the structured output of an LLM engine; the `llm` extractor uses it
+        instead of reading the text.
+        """
         doctor, date = extract_metadata(text)
-        medications = to_medications(text, entities)
+        if isinstance(self.extractor, LLMExtractor):
+            if extraction is None:
+                raise ValueError("The llm extractor needs output from the gemini OCR engine")
+            medications, entities = self.extractor.from_reading(text, extraction)
+            doctor = extraction.get("doctor") or doctor
+            date = extraction.get("date") or date
+        else:
+            entities = self.extractor.extract(text)
+            medications = to_medications(text, entities)
         if self.lexicon:
             medications = correct_medications(
                 medications, self.lexicon, self.settings.correction.score_cutoff

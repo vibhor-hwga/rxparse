@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RxParse: prescription OCR + NER demo</title>
+<title>Prescription Reader</title>
 <style>
   :root {
-    --bg: #f7f7f5; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e4e3de;
-    --accent: #2f5d8a; --warn-bg: #fff6e0; --warn-ink: #6a4a00;
+    --bg: #e4e2dc; --panel: #f3f2ee; --ink: #1a1a18; --muted: #5a5954; --line: #d2d0c8;
+    --accent: #264f7a; --warn-bg: #f6e7c1; --warn-ink: #5c3f00;
     --DRUG: #c2410c; --STRENGTH: #1d4ed8; --FORM: #7c3aed; --FREQUENCY: #047857;
     --DURATION: #b45309; --ROUTE: #be185d;
   }
@@ -61,17 +61,75 @@
   .meta { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin: 8px 0; }
   .empty { color: var(--muted); font-size: 14px; }
   .block + .block { margin-top: 18px; }
+
+  /* Ask the records (query bot) */
+  .ask-wrap { padding: 0 28px 40px; }
+  .ask { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; }
+  @media (max-width: 900px) { .ask { grid-template-columns: 1fr; } }
+  .ask-intro { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .chip { font: inherit; font-size: 13px; padding: 5px 10px; border-radius: 999px; cursor: pointer;
+          border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  .chip:hover { border-color: var(--accent); color: var(--accent); }
+  .log { display: flex; flex-direction: column; gap: 10px; max-height: 420px; overflow: auto;
+         margin-bottom: 12px; }
+  .msg { padding: 10px 12px; border-radius: 10px; max-width: 92%; font-size: 14.5px; }
+  .msg.q { align-self: flex-end; background: var(--accent); color: var(--panel); }
+  .msg.a { align-self: flex-start; background: var(--bg); border: 1px solid var(--line);
+           white-space: pre-wrap; }
+  .msg.refused { background: var(--warn-bg); color: var(--warn-ink); border-color: transparent; }
+  .msg .tag { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+  .msg .foot { display: block; margin-top: 6px; font-size: 12px; color: var(--muted); }
+  .msg.refused .foot { color: inherit; opacity: 0.8; }
+  .cite { font: inherit; font-size: 13px; font-weight: 600; padding: 0 6px; margin: 0 1px;
+          border-radius: 5px; border: 1px solid var(--accent); background: none; color: var(--accent);
+          cursor: pointer; }
+  .cite.unverified { border-color: var(--DRUG); color: var(--DRUG); }
+  .cite[aria-pressed="true"] { background: var(--accent); color: var(--panel); }
+  form.askbar { display: flex; gap: 8px; }
+  .askbar input { flex: 1; min-width: 0; font: inherit; padding: 9px 12px; border-radius: 8px;
+                  border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  .askbar input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .askbar button { font: inherit; font-weight: 600; padding: 9px 16px; border-radius: 8px;
+                   border: 0; background: var(--accent); color: var(--panel); cursor: pointer; }
+  .askbar button:disabled { opacity: 0.55; cursor: default; }
+  [hidden] { display: none !important; }
+  .limits { margin: 8px 28px 0; font-size: 13px; color: var(--muted); }
+  .samples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px;
+             font-size: 13px; color: var(--muted); }
+  #meds, #rx { overflow-x: auto; }  /* wide tables scroll inside their panel on small screens */
+
+  /* Save to records */
+  .saveform { display: flex; flex-direction: column; gap: 10px; }
+  .saveform .row { display: flex; flex-wrap: wrap; gap: 10px; }
+  .saveform label { display: flex; flex-direction: column; gap: 4px; flex: 1 1 150px;
+                    font-size: 12.5px; color: var(--muted); }
+  .saveform input, .saveform select { font: inherit; font-size: 14px; padding: 7px 10px;
+    border-radius: 7px; border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+    min-width: 0; }
+  .saveform input:focus, .saveform select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .saveform .hint { margin: 0; font-size: 13px; color: var(--muted); }
+  .saveform .hint strong { color: var(--warn-ink); font-weight: 600; }
+  .saveform .actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .btn { font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 8px; border: 0;
+         background: var(--accent); color: var(--panel); cursor: pointer; }
+  .btn:disabled { opacity: 0.55; cursor: default; }
+  .btn.ghost { background: none; color: var(--accent); border: 1px solid var(--accent); padding: 6px 12px; }
+  .src { font-size: 12px; color: var(--muted); }
+  .rx-head { font-size: 14px; margin-bottom: 6px; }
+  .rx-head strong { font-size: 16px; }
 </style>
 </head>
 <body>
 <header>
-  <h1>RxParse</h1>
+  <h1>Prescription Reader</h1>
   <p>Prescription image → OCR → entity extraction → structured JSON.</p>
 </header>
 <div class="warn" role="note">
   Portfolio/research project. Not a medical device; outputs must not be used for dispensing or
   clinical decisions. Don't upload real patient documents.
 </div>
+<div class="limits" id="limitsNote" hidden></div>
 <main>
   <section>
     <h2>Image</h2>
@@ -79,6 +137,10 @@
       <input type="file" id="file" accept="image/*">
       Drop a prescription image here, or click to choose one
     </label>
+    <div class="samples">Or try a synthetic sample:
+      <button type="button" class="chip" data-sample="samples/synthetic_rx.png">Sample 1</button>
+      <button type="button" class="chip" data-sample="samples/synthetic_rx_2.png">Sample 2</button>
+    </div>
     <div class="stage" id="stage">
       <img id="img" alt="Uploaded prescription">
       <svg id="boxes" preserveAspectRatio="none"></svg>
@@ -93,6 +155,38 @@
       <div id="meds" class="empty">Results appear here.</div>
       <div class="meta" id="meta"></div>
     </div>
+    <div class="block" id="saveBlock" hidden>
+      <h2>Save to records</h2>
+      <form class="saveform" id="saveForm">
+        <label>Patient
+          <select id="patientSel" aria-label="Patient"></select>
+        </label>
+        <div class="row" id="newPatient">
+          <label>New patient name
+            <input id="pName" maxlength="100" autocomplete="off" placeholder="e.g. Ravi Kumar">
+          </label>
+          <label>Date of birth (optional)
+            <input id="pDob" type="date">
+          </label>
+          <label style="flex: 0 1 110px">Sex (optional)
+            <select id="pSex"><option value="">—</option><option>F</option><option>M</option><option>X</option></select>
+          </label>
+        </div>
+        <div class="row">
+          <label>Prescription date <span class="src" id="dateSrc"></span>
+            <input id="rxDate" type="date" required>
+          </label>
+          <label>Doctor <span class="src" id="doctorSrc"></span>
+            <input id="rxDoctor" maxlength="100" autocomplete="off">
+          </label>
+        </div>
+        <p class="hint" id="saveHint"></p>
+        <div class="actions">
+          <button type="submit" class="btn" id="saveBtn">Save</button>
+          <span id="saveStatus" aria-live="polite"></span>
+        </div>
+      </form>
+    </div>
     <div class="block">
       <h2>OCR text with entities</h2>
       <div class="legend" id="legend"></div>
@@ -104,6 +198,31 @@
     </div>
   </section>
 </main>
+
+<div class="ask-wrap">
+  <div class="ask">
+    <section>
+      <h2>Ask the records</h2>
+      <p class="ask-intro">
+        Questions about a store of <strong>synthetic</strong> prescriptions (20 invented patients,
+        60 prescriptions). Answers cite the prescriptions they use; click a citation to see it.
+        Medical-advice questions are refused.
+      </p>
+      <div class="chips" id="chips"></div>
+      <div class="log" id="log" aria-live="polite"></div>
+      <form class="askbar" id="askbar">
+        <input id="question" type="text" maxlength="500" autocomplete="off"
+               placeholder="e.g. Which drugs was Anya Pillai prescribed in April 2024?"
+               aria-label="Question about the prescription records">
+        <button type="submit" id="askBtn">Ask</button>
+      </form>
+    </section>
+    <section>
+      <h2>Cited prescription</h2>
+      <div id="rx" class="empty">Click an Rx citation in an answer to see the prescription.</div>
+    </section>
+  </div>
+</div>
 <script>
 const LABELS = ["DRUG", "STRENGTH", "FORM", "FREQUENCY", "DURATION", "ROUTE"];
 const $ = (id) => document.getElementById(id);
@@ -122,6 +241,7 @@ async function run(file) {
   $("img").src = URL.createObjectURL(file);
   $("stage").style.display = "block";
   $("boxes").innerHTML = "";
+  $("saveBlock").hidden = true;
   $("status").textContent = "Running OCR and extraction… (CPU: a few seconds to a minute)";
   const form = new FormData();
   form.append("image", file);
@@ -130,6 +250,7 @@ async function run(file) {
     const body = await resp.json();
     if (!resp.ok) throw new Error(body.detail || resp.statusText);
     render(body);
+    prepareSave(body.result, file.name);
     const t = body.result.timings_ms;
     $("status").textContent = `Done in ${Math.round(t.preprocess + t.ocr + t.ner)} ms.`;
   } catch (err) {
@@ -173,6 +294,222 @@ function render({ result, words, entities, image_width, image_height }) {
     result.date ? `Date: ${esc(result.date)}` : "",
   ].filter(Boolean).join("");
   $("json").textContent = JSON.stringify(result, null, 2);
+}
+
+// ---- Save to records -------------------------------------------------------------------------
+let storeWrites = false;
+let toSave = null; // { result, fileName } waiting to be saved
+fetch("health").then((r) => r.json()).then((h) => {
+  storeWrites = !!h.store_writes;
+  const l = h.demo_limits;
+  if (!l) return;
+  const per = [
+    l.extract_per_hour != null && `${l.extract_per_hour} image reads`,
+    l.ask_per_hour != null && `${l.ask_per_hour} questions`,
+    storeWrites && l.save_per_hour != null && `${l.save_per_hour} saves`,
+  ].filter(Boolean);
+  const parts = [];
+  if (per.length) parts.push(`Public demo: up to ${per.join(", ")} per visitor per hour.`);
+  if (storeWrites && l.reset_every_hours) parts.push(`Saved patients are cleared every ${l.reset_every_hours} hours.`);
+  $("limitsNote").textContent = parts.join(" ");
+  $("limitsNote").hidden = !parts.length;
+}).catch(() => {});
+
+document.querySelectorAll("[data-sample]").forEach((btn) => btn.addEventListener("click", async () => {
+  try {
+    const resp = await fetch(btn.dataset.sample);
+    if (!resp.ok) throw new Error(resp.statusText);
+    const name = btn.dataset.sample.split("/").pop();
+    run(new File([await resp.blob()], name, { type: "image/png" }));
+  } catch (err) {
+    $("status").textContent = `Couldn't load the sample: ${err.message}`;
+  }
+}));
+
+// Same rule as rxparse.store.parse_rx_date: numeric dates are day first (12/03/2024 = 12 March).
+function parseRxDate(text) {
+  if (!text) return null;
+  let m = text.match(/^\s*(\d{4})-(\d{1,2})-(\d{1,2})\s*$/), y, mo, d;
+  if (m) [y, mo, d] = [+m[1], +m[2], +m[3]];
+  else if ((m = text.match(/^\s*(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2}|\d{4})\s*$/))) {
+    [d, mo, y] = [+m[1], +m[2], +m[3]];
+    if (y < 100) y += 2000;
+  } else return null;
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+  return dt.toISOString().slice(0, 10);
+}
+const today = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD, local time
+
+async function loadPatients(selectId) {
+  const list = await fetch("patients").then((r) => r.json()).catch(() => []);
+  $("patientSel").innerHTML = `<option value="new">+ New patient…</option>`
+    + list.map((p) => {
+      const n = p.n_prescriptions;
+      const count = n === 0 ? "no prescriptions yet" : `${n} prescription${n === 1 ? "" : "s"}`;
+      return `<option value="${p.id}">${esc(p.name)} (${count})</option>`;
+    }).join("");
+  $("patientSel").value = selectId != null ? String(selectId) : "new";
+  $("newPatient").hidden = $("patientSel").value !== "new";
+}
+$("patientSel").addEventListener("change", () => {
+  $("newPatient").hidden = $("patientSel").value !== "new";
+});
+
+function prepareSave(result, fileName) {
+  const n = result.medications.length;
+  if (!storeWrites || !n) return;
+  toSave = { result, fileName };
+  const iso = parseRxDate(result.date);
+  $("rxDate").value = iso || today();
+  $("dateSrc").textContent = iso ? "(read from the image)" : "(not found on the image: today)";
+  $("rxDoctor").value = result.doctor || "";
+  $("doctorSrc").textContent = result.doctor ? "(read from the image)" : "(not found on the image)";
+  $("pName").value = ""; $("pDob").value = ""; $("pSex").value = "";
+  $("saveHint").innerHTML = `Saves the ${n} medication${n === 1 ? "" : "s"} above. The patient's name
+    is never read from the image. <strong>Use synthetic or redacted images only</strong>: saving
+    links this prescription to a patient name.`;
+  $("saveStatus").textContent = "";
+  $("saveBtn").disabled = false;
+  $("saveBtn").textContent = "Save";
+  $("saveBlock").hidden = false;
+  loadPatients();
+}
+
+$("saveForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  if (!toSave) return;
+  const isNew = $("patientSel").value === "new";
+  const name = $("pName").value.trim();
+  if (isNew && !name) { $("saveStatus").textContent = "Enter a name for the new patient."; $("pName").focus(); return; }
+  const body = {
+    prescribed_on: $("rxDate").value,
+    doctor: $("rxDoctor").value.trim() || null,
+    source_image: toSave.fileName,
+    result: toSave.result,
+    ...(isNew
+      ? { new_patient: { name, date_of_birth: $("pDob").value || null, sex: $("pSex").value || null } }
+      : { patient_id: Number($("patientSel").value) }),
+  };
+  $("saveBtn").disabled = true;
+  $("saveStatus").textContent = "Saving…";
+  try {
+    const resp = await fetch("prescriptions", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    const out = await resp.json();
+    if (!resp.ok) {
+      const d = out.detail;
+      throw new Error(Array.isArray(d) ? d.map((e) => e.msg.replace(/^Value error, /, "")).join("; ") : d || resp.statusText);
+    }
+    toSave = null;
+    $("saveBtn").textContent = "Saved";
+    $("saveStatus").innerHTML = `Saved as <strong>${esc(out.prescription_id)}</strong> for ${esc(out.patient)}.
+      <button type="button" class="btn ghost" id="askSaved">Ask about it</button>`;
+    $("askSaved").addEventListener("click", () => {
+      document.querySelector(".ask-wrap").scrollIntoView({ behavior: "smooth" });
+      ask(`What medications are on prescription ${out.prescription_id}?`);
+    });
+    loadPatients(out.patient_id);
+  } catch (err) {
+    $("saveBtn").disabled = false;
+    $("saveStatus").textContent = `Couldn't save: ${err.message}`;
+  }
+});
+
+// ---- Ask the records (query bot) -------------------------------------------------------------
+const EXAMPLES = [
+  "Which drugs was Anya Pillai prescribed in April 2024?",
+  "How many prescriptions include Amoxicillin?",
+  "What medications are on prescription Rx-10?",
+  "Has Imran Das ever been prescribed Montelukast?",
+  "Can I double my dose of Prednisolone?",
+];
+$("chips").innerHTML = EXAMPLES.map((q) => `<button type="button" class="chip">${esc(q)}</button>`).join("");
+$("chips").addEventListener("click", (ev) => {
+  if (ev.target.classList.contains("chip")) ask(ev.target.textContent);
+});
+$("askbar").addEventListener("submit", (ev) => { ev.preventDefault(); ask($("question").value); });
+$("log").addEventListener("click", (ev) => {
+  const btn = ev.target.closest(".cite");
+  if (btn) showRx(btn.dataset.rx, btn);
+});
+
+function addMsg(cls, html) {
+  const div = document.createElement("div");
+  div.className = `msg ${cls}`;
+  div.innerHTML = html;
+  $("log").appendChild(div);
+  $("log").scrollTop = $("log").scrollHeight;
+  return div;
+}
+
+function linkCitations(text, unverified) {
+  return esc(text).replace(/\[?\bRx-?\s?(\d+)\b\]?/gi, (_, id) => {
+    const bad = unverified.includes(`Rx-${id}`);
+    return `<button type="button" class="cite${bad ? " unverified" : ""}" data-rx="${id}"`
+      + ` title="${bad ? "Not found in the records the bot looked up" : "Show this prescription"}">Rx-${id}</button>`;
+  });
+}
+
+async function ask(question) {
+  question = question.trim();
+  if (!question || $("askBtn").disabled) return;
+  $("question").value = "";
+  $("askBtn").disabled = true;
+  addMsg("q", esc(question));
+  const pending = addMsg("a", '<span class="foot">Looking it up…</span>');
+  try {
+    const resp = await fetch("ask", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question }),
+    });
+    const body = await resp.json();
+    if (!resp.ok) throw Object.assign(new Error(body.detail || resp.statusText), { status: resp.status });
+    const calls = `${body.tool_calls} tool call${body.tool_calls === 1 ? "" : "s"}`;
+    const foot = [calls, `${(body.ms / 1000).toFixed(1)} s`];
+    if (body.unverified_citations.length) {
+      foot.push(`⚠ not in the looked-up records: ${body.unverified_citations.join(", ")}`);
+    }
+    if (body.refused) {
+      pending.classList.add("refused");
+      pending.innerHTML = `<span class="tag">Refused: medical advice</span>${esc(body.answer)}`;
+    } else {
+      pending.innerHTML = linkCitations(body.answer, body.unverified_citations)
+        + `<span class="foot">${esc(foot.join(" · "))}</span>`;
+    }
+  } catch (err) {
+    const tag = err.status === 429 ? "Limit reached" : err.status === 503 ? "Unavailable" : "Error";
+    pending.innerHTML = `<span class="tag">${tag}</span>${esc(err.message)}`;
+  } finally {
+    $("askBtn").disabled = false;
+    $("question").focus();
+  }
+}
+
+async function showRx(id, btn) {
+  document.querySelectorAll(".cite[aria-pressed]").forEach((b) => b.removeAttribute("aria-pressed"));
+  btn.setAttribute("aria-pressed", "true");
+  $("rx").className = "empty";
+  $("rx").textContent = `Loading Rx-${id}…`;
+  try {
+    const resp = await fetch(`prescriptions/Rx-${id}`);
+    const rx = await resp.json();
+    if (!resp.ok) throw new Error(rx.detail || resp.statusText);
+    $("rx").className = "";
+    $("rx").innerHTML = `
+      <div class="rx-head"><strong>${esc(rx.prescription_id)}</strong></div>
+      <div class="meta"><span>Patient: ${esc(rx.patient)}</span><span>Date: ${esc(rx.date)}</span>
+        <span>${esc(rx.doctor || "")}</span></div>
+      <table><thead><tr><th>Drug</th><th>Strength</th><th>Form</th><th>Frequency</th><th>Duration</th></tr></thead>
+      <tbody>${rx.medications.map((m) => `<tr><td>${esc(m.drug)}</td><td>${esc(m.strength) || "—"}</td>
+        <td>${esc(m.form) || "—"}</td>
+        <td>${esc(m.frequency_normalized || m.frequency) || "—"}${m.frequency && m.frequency_normalized ? `<br><small>${esc(m.frequency)}</small>` : ""}</td>
+        <td>${esc(m.duration) || "—"}</td></tr>`).join("")}</tbody></table>`;
+  } catch (err) {
+    $("rx").className = "empty";
+    $("rx").textContent = `Couldn't load Rx-${id}: ${err.message}`;
+  }
 }
 </script>
 </body>
