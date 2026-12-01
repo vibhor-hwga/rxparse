@@ -32,7 +32,9 @@ def blank_png() -> bytes:
 
 def test_pipeline_end_to_end_with_fake_ocr():
     engine = FakeEngine(["Dr. A Kumar", "Cap. Amoxycillin 500 mg 1-0-1 x 5 days"])
-    result = Pipeline(load_settings(), engine=engine).run(blank_png())
+    settings = load_settings()
+    settings.correction.enabled = False  # the lexicon file is built locally, not in CI
+    result = Pipeline(settings, engine=engine).run(blank_png())
     assert result.doctor == "Dr. A Kumar"
     [m] = result.medications
     assert m.drug == "Amoxycillin"

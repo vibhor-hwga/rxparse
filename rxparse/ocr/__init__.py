@@ -13,4 +13,8 @@ def build_engine(cfg: OCRConfig) -> OCREngine:
         from rxparse.ocr.easyocr_engine import EasyOCREngine
 
         return EasyOCREngine(cfg.languages, gpu=cfg.gpu)
+    if cfg.engine == "trocr":
+        from rxparse.ocr.trocr_engine import TrOCREngine
+
+        return TrOCREngine(cfg.trocr_model, cfg.languages, gpu=cfg.gpu)
     raise ValueError(f"OCR engine not available yet: {cfg.engine}")

@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 
 from rxparse.config import Settings, load_settings
+from rxparse.correct import Lexicon, LexiconMatcher, correct_medications
 from rxparse.ner import Entity, build_extractor, extract_metadata, to_medications
 from rxparse.ocr import OCREngine, OCRResult, build_engine
 from rxparse.preprocess import load_image, preprocess
@@ -30,7 +32,14 @@ class Pipeline:
     def __init__(self, settings: Settings | None = None, engine: OCREngine | None = None) -> None:
         self.settings = settings or load_settings()
         self.engine = engine or build_engine(self.settings.ocr)
-        self.extractor = build_extractor(self.settings.ner)
+        corr = self.settings.correction
+        self.lexicon = (
+            Lexicon.load(corr.lexicon_path)
+            if corr.enabled and Path(corr.lexicon_path).exists()
+            else None
+        )
+        matcher = LexiconMatcher(self.lexicon, corr.detect_cutoff) if self.lexicon else None
+        self.extractor = build_extractor(self.settings.ner, drug_matcher=matcher)
 
     def run(self, source: str | bytes | np.ndarray) -> ExtractionResult:
         return self.run_detailed(source).result
@@ -53,11 +62,16 @@ class Pipeline:
     def parse_text(
         self, text: str, ocr_confidence: float | None = None
     ) -> tuple[ExtractionResult, list[Entity]]:
-        """Run the text-only stages (NER + normalization). Used by eval on gold OCR text."""
+        """Run the text-only stages (NER, lexicon correction, normalization)."""
         entities = self.extractor.extract(text)
         doctor, date = extract_metadata(text)
+        medications = to_medications(text, entities)
+        if self.lexicon:
+            medications = correct_medications(
+                medications, self.lexicon, self.settings.correction.score_cutoff
+            )
         result = ExtractionResult(
-            medications=to_medications(text, entities),
+            medications=medications,
             doctor=doctor,
             date=date,
             raw_text=text,

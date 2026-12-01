@@ -2,11 +2,15 @@
 data/**
 !data/**/
 !data/**/.gitkeep
+# Public-domain drug lexicon (built by scripts/build_lexicon.py from the FDA NDC list)
+!data/lexicon/drugs.txt
 
 # Results: keep only the small JSON metrics files
 results/*
 !results/.gitkeep
 !results/*.json
+!results/v1/
+!results/v1/*.json
 
 # Model weights / checkpoints
 *.pt

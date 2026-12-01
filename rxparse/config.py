@@ -26,26 +26,28 @@ class PathsConfig(BaseModel):
 class PreprocessConfig(BaseModel):
     grayscale: bool = True
     deskew: bool = True
-    denoise: bool = True
-    threshold: bool = True
+    denoise: bool = False
+    threshold: bool = False
     resize_max_side: int | None = Field(1600, gt=0)
 
 
 class OCRConfig(BaseModel):
-    engine: Literal["easyocr", "paddleocr", "trocr"] = "easyocr"
+    engine: Literal["easyocr", "trocr"] = "easyocr"
     languages: list[str] = Field(default_factory=lambda: ["en"])
     gpu: bool = False
+    trocr_model: str = "microsoft/trocr-base-handwritten"
 
 
 class CorrectionConfig(BaseModel):
     enabled: bool = True
     lexicon_path: Path = Path("data/lexicon/drugs.txt")
-    score_cutoff: float = Field(80, ge=0, le=100)
+    score_cutoff: float = Field(80, ge=0, le=100)  # correcting an extracted drug name
+    detect_cutoff: float = Field(90, ge=0, le=100)  # finding a drug name in free text
 
 
 class NERConfig(BaseModel):
     extractor: Literal["rules", "transformer"] = "rules"
-    model_id: str | None = None
+    model_id: str = "models/rxparse-biobert-ner"  # local dir or Hugging Face Hub repo id
 
 
 class Settings(BaseSettings):

@@ -1,5 +1,5 @@
 # Default RxParse configuration. Override any value with env vars, e.g.
-#   RXPARSE_OCR__ENGINE=paddleocr   RXPARSE_NER__EXTRACTOR=transformer
+#   RXPARSE_OCR__ENGINE=trocr   RXPARSE_NER__EXTRACTOR=transformer
 paths:
   data_dir: data
   raw_dir: data/raw
@@ -9,20 +9,22 @@ paths:
 preprocess:
   grayscale: true
   deskew: true
-  denoise: true
-  threshold: true
+  denoise: false        # off by default: no gain on the eval set (see results/ocr.json)
+  threshold: false      # off by default: binarizing slightly hurt OCR
   resize_max_side: 1600
 
 ocr:
-  engine: easyocr
+  engine: easyocr       # easyocr | trocr
   languages: [en]
   gpu: false
+  trocr_model: microsoft/trocr-base-handwritten
 
 correction:
   enabled: true
   lexicon_path: data/lexicon/drugs.txt
-  score_cutoff: 80
+  score_cutoff: 80     # min similarity to correct an extracted drug name
+  detect_cutoff: 90    # min similarity to tag a word as a drug from the lexicon alone
 
 ner:
-  extractor: rules
-  model_id: null
+  extractor: rules     # rules | transformer
+  model_id: models/rxparse-biobert-ner   # local dir or Hugging Face Hub repo id

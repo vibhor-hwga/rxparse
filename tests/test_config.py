@@ -9,10 +9,10 @@ def test_default_yaml_loads():
 
 
 def test_env_override(monkeypatch):
-    monkeypatch.setenv("RXPARSE_OCR__ENGINE", "paddleocr")
+    monkeypatch.setenv("RXPARSE_OCR__ENGINE", "trocr")
     monkeypatch.setenv("RXPARSE_PREPROCESS__DESKEW", "false")
     s = load_settings()
-    assert s.ocr.engine == "paddleocr"
+    assert s.ocr.engine == "trocr"
     assert s.preprocess.deskew is False
 
 
