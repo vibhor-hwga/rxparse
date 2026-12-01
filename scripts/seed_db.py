@@ -20,6 +20,7 @@ from datetime import date, timedelta
 import cv2
 
 from rxparse.config import load_settings
+from rxparse.ocr import UnavailableEngine
 from rxparse.pipeline import Pipeline
 from rxparse.store import add_patient, connect, init_db, save_result
 from scripts.make_sample_image import render
@@ -114,7 +115,9 @@ def main() -> None:
         settings.ocr.engine = args.engine
     if args.extractor:
         settings.ner.extractor = args.extractor
-    pipeline = Pipeline(settings)
+    # Text mode needs no OCR engine (and no model downloads or API key).
+    engine = UnavailableEngine("text mode") if args.source == "text" else None
+    pipeline = Pipeline(settings, engine=engine)
 
     db_path = settings.paths.db_path
     db_path.unlink(missing_ok=True)  # generated file: always rebuilt from the seed

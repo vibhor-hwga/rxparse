@@ -130,3 +130,19 @@ def test_store_resets_after_period(db, monkeypatch):  # noqa: F811
 def test_public_limits_are_off_by_default():
     s = load_settings()
     assert s.limits.extract_per_hour is None and s.store.reset_every_hours is None
+
+
+def test_gemini_without_key_degrades_gracefully(db, monkeypatch):  # noqa: F811
+    import api.main as main
+
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    monkeypatch.setattr(main.importlib.util, "find_spec", lambda name: None)  # slim image
+    s = load_settings()
+    s.paths.db_path = db
+    s.ocr.engine, s.ner.extractor = "gemini", "llm"
+    with TestClient(create_app(settings=s)) as client:
+        assert client.get("/health").json()["ocr_engine"] == "unavailable"
+        r = client.post("/extract", files={"image": ("x.png", blank_png(), "image/png")})
+        assert r.status_code == 503 and "GEMINI_API_KEY" in r.json()["detail"]
+        assert len(client.get("/patients").json()) == 2  # the rest of the app still works

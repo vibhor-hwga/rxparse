@@ -67,3 +67,16 @@ class OCREngine(ABC):
     @abstractmethod
     def read(self, image: np.ndarray) -> OCRResult:
         """Run OCR on a grayscale or BGR image."""
+
+
+class UnavailableEngine(OCREngine):
+    """Stands in when no OCR engine can run (e.g. Gemini without an API key and no EasyOCR
+    installed), or when only the text stages are needed. Reading an image raises RuntimeError."""
+
+    name = "unavailable"
+
+    def __init__(self, reason: str = "Image reading is unavailable") -> None:
+        self.reason = reason
+
+    def read(self, image: np.ndarray) -> OCRResult:
+        raise RuntimeError(self.reason)

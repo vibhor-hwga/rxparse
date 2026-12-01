@@ -194,30 +194,32 @@ curl -F "image=@samples/synthetic_rx.png" http://localhost:8000/extract
 curl http://localhost:8000/health
 ```
 
-**Docker.** The image is set up as the public demo: Gemini for reading and the bot, the
-synthetic store seeded at build time, and the visitor limits below switched on.
+**Public demo (Render, free).** `Dockerfile.public` is a slim image for the public site: Gemini
+does the reading and the bot, so it has no PyTorch or EasyOCR (a few hundred MB instead of
+several GB) and fits a free web service. The synthetic store is seeded at build time and the
+visitor limits below are switched on. `render.yaml` describes the service.
+
+1. Push the repo to GitHub.
+2. On [render.com](https://render.com): *New → Blueprint*, pick the repo and branch. Render reads
+   `render.yaml` and asks for `GEMINI_API_KEY`; paste your key there (it's stored as a secret on
+   Render, never in git).
+3. When the build finishes, open the service URL. Free services sleep after a period without
+   visitors and take about a minute to wake.
+
+Without `GEMINI_API_KEY` the slim app still starts, but image reading and the bot report
+themselves as unavailable.
 
 ```bash
-docker build -t rxparse .
-docker run -p 7860:7860 -e GEMINI_API_KEY=... rxparse    # http://localhost:7860
+docker build -f Dockerfile.public -t prescription-reader .        # run it yourself
+docker run -p 10000:10000 -e GEMINI_API_KEY=... prescription-reader   # http://localhost:10000
 ```
 
-Without `GEMINI_API_KEY` the app falls back to EasyOCR + rules, and the query bot is unavailable.
+**Full image.** `Dockerfile` adds PyTorch and EasyOCR (EasyOCR fallback when there's no key, and
+TrOCR / BioBERT if configured), with the same public-demo settings. Hugging Face Docker Spaces
+can run it, but they now need a PRO subscription on the free CPU tier;
+`python -m scripts.deploy_space --space <username>/<name>` uploads it (after `hf auth login`).
 
-**Deploy to Hugging Face Spaces.**
-
-```bash
-hf auth login                                                     # once; a token with write access
-python -m scripts.deploy_space --space <username>/prescription-reader --dry-run   # files to upload
-python -m scripts.deploy_space --space <username>/prescription-reader
-```
-
-The script creates a Docker Space and uploads only what the build needs (code, configs, the drug
-lexicon, the synthetic sample images; nothing else from `data/`, no models). Then, in the Space's
-*Settings → Variables and secrets*, add a **secret** named `GEMINI_API_KEY`. The first build takes
-about 10 minutes, mostly installing CPU PyTorch.
-
-**Public-demo protections** (set in the Dockerfile; all off when running locally):
+**Public-demo protections** (set in both Dockerfiles; all off when running locally):
 
 | Guard | Setting | Value |
 |---|---|---|
@@ -228,15 +230,15 @@ about 10 minutes, mostly installing CPU PyTorch.
 | Patients / prescriptions in the store | `store.max_patients`, `store.max_prescriptions` | 150 / 300 |
 | Visitor data cleared (back to the seeded store) | `store.reset_every_hours` | 24 |
 
-- The Gemini key lives only on the server as a Space secret; the page never sees it.
+- The Gemini key lives only on the server, as a secret on the host; the page never sees it.
 - Visitors are told the limits on the page. Over a limit they get a plain message
   (HTTP 429/409), not an error page.
-- Visitors are identified by IP. Behind the Space's proxy the IP comes from `X-Forwarded-For`,
+- Visitors are identified by IP. Behind the host's proxy the IP comes from `X-Forwarded-For`,
   using only the entry the proxy itself adds (`limits.trusted_proxy_hops`), so a visitor can't
   dodge the limits by sending a fake header. `GET /health` shows the IP the limits see: after
   deploying, check it shows your own address, not a proxy's.
-- Limits are kept in memory (one worker), so they reset if the Space restarts. The Space's disk
-  isn't persistent either: a restart also rebuilds the store from the seed.
+- Limits are kept in memory (one worker), so they reset if the service restarts. The disk isn't
+  persistent on free hosts either: a restart also rebuilds the store from the seed.
 - Uploaded images are never stored. Sample buttons let visitors try the demo without uploading
   anything. On Gemini's free tier, Google may use uploads to improve its products, which is why
   the page asks for synthetic images only.

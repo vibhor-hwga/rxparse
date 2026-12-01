@@ -1,5 +1,6 @@
-# Prescription Reader API + demo page, set up as a public Hugging Face Docker Space
-# (port 7860, user id 1000).
+# Prescription Reader, full image (PyTorch + EasyOCR) with the public-demo settings. Runs as a
+# Hugging Face Docker Space (port 7860, user id 1000). The free public demo uses the slim
+# Dockerfile.public instead (see render.yaml).
 #   docker build -t rxparse .
 #   docker run -p 7860:7860 -e GEMINI_API_KEY=... rxparse   # then open http://localhost:7860
 # Without GEMINI_API_KEY the app falls back to EasyOCR + rules and the query bot is unavailable.

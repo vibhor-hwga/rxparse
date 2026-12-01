@@ -3,9 +3,16 @@
 from __future__ import annotations
 
 from rxparse.config import OCRConfig
-from rxparse.ocr.base import OCREngine, OCRResult, OCRWord, group_into_lines
+from rxparse.ocr.base import OCREngine, OCRResult, OCRWord, UnavailableEngine, group_into_lines
 
-__all__ = ["OCREngine", "OCRResult", "OCRWord", "build_engine", "group_into_lines"]
+__all__ = [
+    "OCREngine",
+    "OCRResult",
+    "OCRWord",
+    "UnavailableEngine",
+    "build_engine",
+    "group_into_lines",
+]
 
 
 def build_engine(cfg: OCRConfig) -> OCREngine:

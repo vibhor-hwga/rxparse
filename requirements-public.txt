@@ -1,0 +1,4 @@
+# Slim public demo (Dockerfile.public): Gemini does the reading, so no PyTorch / EasyOCR.
+-r requirements.txt
+-r requirements-serve.txt
+google-genai>=3.6

@@ -7,7 +7,7 @@ POST /ask            question about the prescription store -> answer with Rx-N c
 GET  /patients       patients in the store
 POST /prescriptions  save an extraction result for a new or existing patient (if writes are on)
 GET  /prescriptions/{id}  one stored prescription
-GET  /health         engine/extractor info, and the demo limits if any
+GET  /health         engine/extractor info, the demo limits and the visitor IP they see
 GET  /samples/...    synthetic sample images for the demo page
 GET  /               demo page (app/static/index.html)
 
@@ -18,6 +18,7 @@ that deletes what visitors saved. See `limits` and `store` in configs/default.ya
 
 from __future__ import annotations
 
+import importlib.util
 import logging
 import os
 import threading
@@ -35,6 +36,7 @@ from api.limits import DailyCap, RateLimiter, client_ip
 from rxparse import __version__
 from rxparse.bot import QueryBot, looks_like_advice
 from rxparse.config import Settings, load_settings
+from rxparse.ocr import UnavailableEngine
 from rxparse.pipeline import Pipeline, PipelineRun
 from rxparse.schema import ExtractionResult
 from rxparse.store import (
@@ -154,7 +156,7 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
-        state["pipeline"] = pipeline or Pipeline(_without_missing_gemini(cfg))
+        state["pipeline"] = pipeline or _build_pipeline(cfg)
         if db_path.exists():
             reset["baseline"] = max_ids(connect(db_path, read_only=True))
         else:
@@ -176,6 +178,8 @@ def create_app(
             return state["pipeline"].run_detailed(data)
         except ValueError as exc:
             raise HTTPException(400, f"Could not read image: {exc}") from exc
+        except RuntimeError as exc:  # no engine available, or every Gemini model busy
+            raise HTTPException(503, str(exc)) from exc
 
     @app.get("/health", response_model=Health)
     def health(request: Request) -> Health:
@@ -330,20 +334,23 @@ def create_app(
     return app
 
 
-def _without_missing_gemini(cfg: Settings) -> Settings:
-    """Fall back to EasyOCR + rules when Gemini is configured but no API key is set."""
-    if (
-        cfg.ocr.engine != "gemini"
-        or os.environ.get("GEMINI_API_KEY")
-        or os.environ.get("GOOGLE_API_KEY")
-    ):
-        return cfg
-    log.warning("ocr.engine is gemini but GEMINI_API_KEY is not set: using EasyOCR + rules")
+def _build_pipeline(cfg: Settings) -> Pipeline:
+    """The configured pipeline, degrading gracefully when Gemini has no API key:
+    EasyOCR + rules if EasyOCR is installed (full image), otherwise image reading is off
+    (slim public image) and the rest of the app keeps working."""
+    has_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+    if cfg.ocr.engine != "gemini" or has_key:
+        return Pipeline(cfg)
     s = cfg.model_copy(deep=True)
-    s.ocr.engine = "easyocr"
     if s.ner.extractor == "llm":
         s.ner.extractor = "rules"
-    return s
+    if importlib.util.find_spec("easyocr"):
+        log.warning("ocr.engine is gemini but GEMINI_API_KEY is not set: using EasyOCR + rules")
+        s.ocr.engine = "easyocr"
+        return Pipeline(s)
+    log.warning("ocr.engine is gemini but GEMINI_API_KEY is not set: image reading is off")
+    reason = "Image reading is unavailable: the server has no GEMINI_API_KEY."
+    return Pipeline(s, engine=UnavailableEngine(reason))
 
 
 def _demo_limits(cfg: Settings) -> dict | None:

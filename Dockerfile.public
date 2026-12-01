@@ -1,0 +1,36 @@
+# Slim public demo: Gemini reads the images, so there is no PyTorch or EasyOCR in the image
+# (a few hundred MB instead of several GB). Fits free hosts such as Render (see render.yaml).
+#   docker build -f Dockerfile.public -t prescription-reader .
+#   docker run -p 10000:10000 -e GEMINI_API_KEY=... prescription-reader
+# Without GEMINI_API_KEY the page still works for the bot's records view, but image reading and
+# the bot report themselves as unavailable.
+FROM python:3.11-slim
+
+ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+RUN useradd -m -u 1000 user
+WORKDIR /app
+
+COPY requirements.txt requirements-serve.txt requirements-public.txt ./
+RUN pip install -r requirements-public.txt
+
+USER user
+COPY --chown=user . .
+# The synthetic prescription store (20 invented patients, 60 prescriptions); not in git.
+RUN python -m scripts.seed_db --source text --extractor rules
+
+# Public demo settings (see configs/default.yaml for what each one does).
+ENV RXPARSE_OCR__ENGINE=gemini \
+    RXPARSE_NER__EXTRACTOR=llm \
+    RXPARSE_STORE__ALLOW_WRITES=true \
+    RXPARSE_STORE__MAX_PATIENTS=150 \
+    RXPARSE_STORE__MAX_PRESCRIPTIONS=300 \
+    RXPARSE_STORE__RESET_EVERY_HOURS=24 \
+    RXPARSE_LIMITS__TRUSTED_PROXY_HOPS=1 \
+    RXPARSE_LIMITS__EXTRACT_PER_HOUR=15 \
+    RXPARSE_LIMITS__ASK_PER_HOUR=30 \
+    RXPARSE_LIMITS__SAVE_PER_HOUR=5 \
+    RXPARSE_LIMITS__GEMINI_DAILY_CAP=300 \
+    PORT=10000
+EXPOSE 10000
+# One worker: the rate limits and the daily cap are kept in memory. Render sets $PORT.
+CMD ["sh", "-c", "exec uvicorn api.main:app --host 0.0.0.0 --port ${PORT} --workers 1"]
