@@ -1,9 +1,10 @@
-# RxParse — Prescription OCR + NER Pipeline
+# Prescription Reader — Prescription OCR + NER Pipeline
 
 Takes a photo or scan of a medical prescription and returns structured JSON: medicines, strength,
 dosage form, frequency, duration and route, plus doctor and date where present. Handles Indian
 prescription conventions (`1-0-1`, `OD/BD/TDS/HS/SOS`, `x 5 days`, `5/7`, `Tab./Cap./Syp./Inj.`,
-`T.`/`C.`) as well as Western ones (`q.i.d.`, `q8h`, `PO`).
+`T.`/`C.`) as well as Western ones (`q.i.d.`, `q8h`, `PO`). The Python package and commands are
+named `rxparse`.
 
 > **Disclaimer:** Portfolio/research project. Not a medical device; outputs must not be used for
 > dispensing or clinical decisions.
@@ -206,7 +207,7 @@ with these lines added at the top of the Space's `README.md`:
 
 ```yaml
 ---
-title: RxParse
+title: Prescription Reader
 sdk: docker
 app_port: 7860
 ---

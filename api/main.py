@@ -85,7 +85,9 @@ def create_app(pipeline: Pipeline | None = None, bot: QueryBot | None = None) ->
         yield
         state.pop("pipeline", None)
 
-    app = FastAPI(title="RxParse", version=__version__, description=DISCLAIMER, lifespan=lifespan)
+    app = FastAPI(
+        title="Prescription Reader", version=__version__, description=DISCLAIMER, lifespan=lifespan
+    )
 
     def run(image: UploadFile) -> PipelineRun:
         data = image.file.read(MAX_UPLOAD_BYTES + 1)
