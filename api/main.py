@@ -132,14 +132,22 @@ def create_app(pipeline: Pipeline | None = None, bot: QueryBot | None = None) ->
             image_height=h,
         )
 
-    @app.post("/ask", response_model=AskResponse)
-    def ask(req: AskRequest) -> AskResponse:
+    def get_bot() -> QueryBot:
         if state["bot"] is None:
             try:  # built on first use: needs the seeded database and GEMINI_API_KEY
                 state["bot"] = QueryBot.from_settings(load_settings())
             except FileNotFoundError as exc:
                 raise HTTPException(503, str(exc)) from exc
-        a = state["bot"].ask(req.question)
+            except Exception as exc:  # e.g. no API key
+                raise HTTPException(503, f"Query bot unavailable: {exc}") from exc
+        return state["bot"]
+
+    @app.post("/ask", response_model=AskResponse)
+    def ask(req: AskRequest) -> AskResponse:
+        try:
+            a = get_bot().ask(req.question)
+        except RuntimeError as exc:  # every model busy or out of quota
+            raise HTTPException(503, str(exc)) from exc
         return AskResponse(
             answer=a.answer,
             refused=a.refused,
@@ -148,6 +156,14 @@ def create_app(pipeline: Pipeline | None = None, bot: QueryBot | None = None) ->
             tool_calls=len(a.tool_calls),
             ms=a.ms,
         )
+
+    @app.get("/prescriptions/{prescription_id}")
+    def prescription(prescription_id: str) -> dict:
+        """One stored prescription (read-only), for showing a cited Rx-N in the demo."""
+        result = get_bot().tools.call("get_prescription", {"prescription_id": prescription_id})
+        if "error" in result:
+            raise HTTPException(404, result["error"])
+        return result
 
     if STATIC_DIR.exists():
         app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="demo")

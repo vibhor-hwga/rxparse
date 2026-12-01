@@ -61,6 +61,40 @@
   .meta { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin: 8px 0; }
   .empty { color: var(--muted); font-size: 14px; }
   .block + .block { margin-top: 18px; }
+
+  /* Ask the records (query bot) */
+  .ask-wrap { padding: 0 28px 40px; }
+  .ask { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; }
+  @media (max-width: 900px) { .ask { grid-template-columns: 1fr; } }
+  .ask-intro { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .chip { font: inherit; font-size: 13px; padding: 5px 10px; border-radius: 999px; cursor: pointer;
+          border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  .chip:hover { border-color: var(--accent); color: var(--accent); }
+  .log { display: flex; flex-direction: column; gap: 10px; max-height: 420px; overflow: auto;
+         margin-bottom: 12px; }
+  .msg { padding: 10px 12px; border-radius: 10px; max-width: 92%; font-size: 14.5px; }
+  .msg.q { align-self: flex-end; background: var(--accent); color: var(--panel); }
+  .msg.a { align-self: flex-start; background: var(--bg); border: 1px solid var(--line);
+           white-space: pre-wrap; }
+  .msg.refused { background: var(--warn-bg); color: var(--warn-ink); border-color: transparent; }
+  .msg .tag { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+  .msg .foot { display: block; margin-top: 6px; font-size: 12px; color: var(--muted); }
+  .msg.refused .foot { color: inherit; opacity: 0.8; }
+  .cite { font: inherit; font-size: 13px; font-weight: 600; padding: 0 6px; margin: 0 1px;
+          border-radius: 5px; border: 1px solid var(--accent); background: none; color: var(--accent);
+          cursor: pointer; }
+  .cite.unverified { border-color: var(--DRUG); color: var(--DRUG); }
+  .cite[aria-pressed="true"] { background: var(--accent); color: var(--panel); }
+  form.askbar { display: flex; gap: 8px; }
+  .askbar input { flex: 1; min-width: 0; font: inherit; padding: 9px 12px; border-radius: 8px;
+                  border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  .askbar input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .askbar button { font: inherit; font-weight: 600; padding: 9px 16px; border-radius: 8px;
+                   border: 0; background: var(--accent); color: var(--panel); cursor: pointer; }
+  .askbar button:disabled { opacity: 0.55; cursor: default; }
+  .rx-head { font-size: 14px; margin-bottom: 6px; }
+  .rx-head strong { font-size: 16px; }
 </style>
 </head>
 <body>
@@ -104,6 +138,31 @@
     </div>
   </section>
 </main>
+
+<div class="ask-wrap">
+  <div class="ask">
+    <section>
+      <h2>Ask the records</h2>
+      <p class="ask-intro">
+        Questions about a store of <strong>synthetic</strong> prescriptions (20 invented patients,
+        60 prescriptions). Answers cite the prescriptions they use; click a citation to see it.
+        Medical-advice questions are refused.
+      </p>
+      <div class="chips" id="chips"></div>
+      <div class="log" id="log" aria-live="polite"></div>
+      <form class="askbar" id="askbar">
+        <input id="question" type="text" maxlength="500" autocomplete="off"
+               placeholder="e.g. Which drugs was Anya Pillai prescribed in April 2024?"
+               aria-label="Question about the prescription records">
+        <button type="submit" id="askBtn">Ask</button>
+      </form>
+    </section>
+    <section>
+      <h2>Cited prescription</h2>
+      <div id="rx" class="empty">Click an Rx citation in an answer to see the prescription.</div>
+    </section>
+  </div>
+</div>
 <script>
 const LABELS = ["DRUG", "STRENGTH", "FORM", "FREQUENCY", "DURATION", "ROUTE"];
 const $ = (id) => document.getElementById(id);
@@ -173,6 +232,100 @@ function render({ result, words, entities, image_width, image_height }) {
     result.date ? `Date: ${esc(result.date)}` : "",
   ].filter(Boolean).join("");
   $("json").textContent = JSON.stringify(result, null, 2);
+}
+
+// ---- Ask the records (query bot) -------------------------------------------------------------
+const EXAMPLES = [
+  "Which drugs was Anya Pillai prescribed in April 2024?",
+  "How many prescriptions include Amoxicillin?",
+  "What medications are on prescription Rx-10?",
+  "Has Imran Das ever been prescribed Montelukast?",
+  "Can I double my dose of Prednisolone?",
+];
+$("chips").innerHTML = EXAMPLES.map((q) => `<button type="button" class="chip">${esc(q)}</button>`).join("");
+$("chips").addEventListener("click", (ev) => {
+  if (ev.target.classList.contains("chip")) ask(ev.target.textContent);
+});
+$("askbar").addEventListener("submit", (ev) => { ev.preventDefault(); ask($("question").value); });
+$("log").addEventListener("click", (ev) => {
+  const btn = ev.target.closest(".cite");
+  if (btn) showRx(btn.dataset.rx, btn);
+});
+
+function addMsg(cls, html) {
+  const div = document.createElement("div");
+  div.className = `msg ${cls}`;
+  div.innerHTML = html;
+  $("log").appendChild(div);
+  $("log").scrollTop = $("log").scrollHeight;
+  return div;
+}
+
+function linkCitations(text, unverified) {
+  return esc(text).replace(/\[?\bRx-?\s?(\d+)\b\]?/gi, (_, id) => {
+    const bad = unverified.includes(`Rx-${id}`);
+    return `<button type="button" class="cite${bad ? " unverified" : ""}" data-rx="${id}"`
+      + ` title="${bad ? "Not found in the records the bot looked up" : "Show this prescription"}">Rx-${id}</button>`;
+  });
+}
+
+async function ask(question) {
+  question = question.trim();
+  if (!question || $("askBtn").disabled) return;
+  $("question").value = "";
+  $("askBtn").disabled = true;
+  addMsg("q", esc(question));
+  const pending = addMsg("a", '<span class="foot">Looking it up…</span>');
+  try {
+    const resp = await fetch("ask", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question }),
+    });
+    const body = await resp.json();
+    if (!resp.ok) throw new Error(body.detail || resp.statusText);
+    const calls = `${body.tool_calls} tool call${body.tool_calls === 1 ? "" : "s"}`;
+    const foot = [calls, `${(body.ms / 1000).toFixed(1)} s`];
+    if (body.unverified_citations.length) {
+      foot.push(`⚠ not in the looked-up records: ${body.unverified_citations.join(", ")}`);
+    }
+    if (body.refused) {
+      pending.classList.add("refused");
+      pending.innerHTML = `<span class="tag">Refused: medical advice</span>${esc(body.answer)}`;
+    } else {
+      pending.innerHTML = linkCitations(body.answer, body.unverified_citations)
+        + `<span class="foot">${esc(foot.join(" · "))}</span>`;
+    }
+  } catch (err) {
+    pending.innerHTML = `<span class="tag">Error</span>${esc(err.message)}`;
+  } finally {
+    $("askBtn").disabled = false;
+    $("question").focus();
+  }
+}
+
+async function showRx(id, btn) {
+  document.querySelectorAll(".cite[aria-pressed]").forEach((b) => b.removeAttribute("aria-pressed"));
+  btn.setAttribute("aria-pressed", "true");
+  $("rx").className = "empty";
+  $("rx").textContent = `Loading Rx-${id}…`;
+  try {
+    const resp = await fetch(`prescriptions/Rx-${id}`);
+    const rx = await resp.json();
+    if (!resp.ok) throw new Error(rx.detail || resp.statusText);
+    $("rx").className = "";
+    $("rx").innerHTML = `
+      <div class="rx-head"><strong>${esc(rx.prescription_id)}</strong></div>
+      <div class="meta"><span>Patient: ${esc(rx.patient)}</span><span>Date: ${esc(rx.date)}</span>
+        <span>${esc(rx.doctor || "")}</span></div>
+      <table><thead><tr><th>Drug</th><th>Strength</th><th>Form</th><th>Frequency</th><th>Duration</th></tr></thead>
+      <tbody>${rx.medications.map((m) => `<tr><td>${esc(m.drug)}</td><td>${esc(m.strength) || "—"}</td>
+        <td>${esc(m.form) || "—"}</td>
+        <td>${esc(m.frequency_normalized || m.frequency) || "—"}${m.frequency && m.frequency_normalized ? `<br><small>${esc(m.frequency)}</small>` : ""}</td>
+        <td>${esc(m.duration) || "—"}</td></tr>`).join("")}</tbody></table>`;
+  } catch (err) {
+    $("rx").className = "empty";
+    $("rx").textContent = `Couldn't load Rx-${id}: ${err.message}`;
+  }
 }
 </script>
 </body>

@@ -198,3 +198,18 @@ def test_eval_scoring():
     ok = {"answer": "No matching records found.", "refused": False, "citations": [],
           "unverified_citations": []}  # fmt: skip
     assert score_one(nf, ok)["correct"]
+
+
+def test_prescription_endpoint(tools):
+    from api.main import create_app
+    from rxparse.config import load_settings
+    from rxparse.pipeline import Pipeline
+    from tests.test_pipeline import FakeEngine
+
+    bot = QueryBot(tools, ScriptedLLM([]))
+    app = create_app(pipeline=Pipeline(load_settings(), engine=FakeEngine([])), bot=bot)
+    with TestClient(app) as client:
+        ok = client.get("/prescriptions/Rx-1")
+        missing = client.get("/prescriptions/Rx-99")
+    assert ok.status_code == 200 and ok.json()["patient"] == "Asha Verma"
+    assert missing.status_code == 404
