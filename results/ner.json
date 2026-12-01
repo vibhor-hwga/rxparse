@@ -112,5 +112,61 @@
       "f1-score": 0.8168,
       "support": 163.0
     }
+  },
+  "transformer": {
+    "DRUG": {
+      "precision": 0.4444,
+      "recall": 0.6275,
+      "f1-score": 0.5203,
+      "support": 51.0
+    },
+    "DURATION": {
+      "precision": 0.5,
+      "recall": 0.9333,
+      "f1-score": 0.6512,
+      "support": 15.0
+    },
+    "FORM": {
+      "precision": 0.7317,
+      "recall": 0.8824,
+      "f1-score": 0.8,
+      "support": 34.0
+    },
+    "FREQUENCY": {
+      "precision": 0.5091,
+      "recall": 0.8235,
+      "f1-score": 0.6292,
+      "support": 34.0
+    },
+    "ROUTE": {
+      "precision": 0.4,
+      "recall": 1.0,
+      "f1-score": 0.5714,
+      "support": 6.0
+    },
+    "STRENGTH": {
+      "precision": 0.5641,
+      "recall": 0.9565,
+      "f1-score": 0.7097,
+      "support": 23.0
+    },
+    "micro avg": {
+      "precision": 0.528,
+      "recall": 0.8098,
+      "f1-score": 0.6392,
+      "support": 163.0
+    },
+    "macro avg": {
+      "precision": 0.5249,
+      "recall": 0.8705,
+      "f1-score": 0.647,
+      "support": 163.0
+    },
+    "weighted avg": {
+      "precision": 0.5382,
+      "recall": 0.8098,
+      "f1-score": 0.642,
+      "support": 163.0
+    }
   }
 }

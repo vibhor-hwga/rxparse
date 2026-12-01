@@ -35,7 +35,7 @@ class OCRConfig(BaseModel):
     engine: Literal["easyocr", "trocr"] = "easyocr"
     languages: list[str] = Field(default_factory=lambda: ["en"])
     gpu: bool = False
-    trocr_model: str = "microsoft/trocr-base-handwritten"
+    trocr_model: str = "microsoft/trocr-small-handwritten"  # base: more accurate, ~4x slower
 
 
 class CorrectionConfig(BaseModel):

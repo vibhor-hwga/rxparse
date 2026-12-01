@@ -15,5 +15,10 @@
     "body_cer": 0.635,
     "body_wer": 1.0431,
     "drug_recall": 0.1961
+  },
+  "trocr/light": {
+    "body_cer": 0.5876,
+    "body_wer": 0.9546,
+    "drug_recall": 0.1765
   }
 }

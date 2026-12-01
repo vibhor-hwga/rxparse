@@ -13,6 +13,7 @@ aligned to its best-matching span of the OCR output and errors are counted on th
 from __future__ import annotations
 
 import argparse
+import json
 
 from rapidfuzz import fuzz
 from rapidfuzz.distance import Levenshtein
@@ -68,7 +69,11 @@ def main() -> None:
 
     settings = load_settings()
     gold = load_gold(settings)
-    results: dict = {"n_images": len(gold), "n_reviewed": sum(g.status == "reviewed" for g in gold)}
+    # Merge into earlier runs so evaluating one engine/variant doesn't drop the others.
+    out = settings.paths.results_dir / "ocr.json"
+    results: dict = json.loads(out.read_text(encoding="utf-8")) if out.exists() else {}
+    results["n_images"] = len(gold)
+    results["n_reviewed"] = sum(g.status == "reviewed" for g in gold)
 
     for name in args.engines:
         engine = build_engine(OCRConfig(engine=name, languages=settings.ocr.languages))

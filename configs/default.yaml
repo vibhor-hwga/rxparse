@@ -17,7 +17,7 @@ ocr:
   engine: easyocr       # easyocr | trocr
   languages: [en]
   gpu: false
-  trocr_model: microsoft/trocr-base-handwritten
+  trocr_model: microsoft/trocr-small-handwritten   # base: more accurate, ~4x slower on CPU
 
 correction:
   enabled: true

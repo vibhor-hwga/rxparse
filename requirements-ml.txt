@@ -5,3 +5,5 @@
 easyocr>=1.7
 transformers>=4.44
 accelerate>=0.33
+sentencepiece>=0.2   # TrOCR-small tokenizer
+protobuf>=4

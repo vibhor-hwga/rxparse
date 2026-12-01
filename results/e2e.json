@@ -64,5 +64,85 @@
     "fully_correct_medications": 0.0,
     "n_gold_medications": 45,
     "n_pred_medications": 8
+  },
+  "gold_text/transformer+lexicon": {
+    "field_accuracy": 0.716,
+    "per_field": {
+      "drug": 0.6444,
+      "strength": 0.8182,
+      "form": 0.8438,
+      "frequency_normalized": 0.5484,
+      "duration": 0.625,
+      "route": 0.8696
+    },
+    "medication_recall": 0.9333,
+    "medication_precision": 0.5833,
+    "fully_correct_medications": 0.3111,
+    "n_gold_medications": 45,
+    "n_pred_medications": 72
+  },
+  "easyocr/transformer+lexicon": {
+    "field_accuracy": 0.0355,
+    "per_field": {
+      "drug": 0.0444,
+      "strength": 0.0,
+      "form": 0.0,
+      "frequency_normalized": 0.129,
+      "duration": 0.0,
+      "route": 0.0
+    },
+    "medication_recall": 0.2222,
+    "medication_precision": 0.0412,
+    "fully_correct_medications": 0.0,
+    "n_gold_medications": 45,
+    "n_pred_medications": 243
+  },
+  "trocr/rules+lexicon": {
+    "field_accuracy": 0.0651,
+    "per_field": {
+      "drug": 0.0667,
+      "strength": 0.1818,
+      "form": 0.0625,
+      "frequency_normalized": 0.0,
+      "duration": 0.0,
+      "route": 0.087
+    },
+    "medication_recall": 0.1111,
+    "medication_precision": 0.3125,
+    "fully_correct_medications": 0.0,
+    "n_gold_medications": 45,
+    "n_pred_medications": 16
+  },
+  "trocr/transformer+lexicon": {
+    "field_accuracy": 0.1065,
+    "per_field": {
+      "drug": 0.0667,
+      "strength": 0.1818,
+      "form": 0.1562,
+      "frequency_normalized": 0.0323,
+      "duration": 0.0,
+      "route": 0.2174
+    },
+    "medication_recall": 0.1778,
+    "medication_precision": 0.0379,
+    "fully_correct_medications": 0.0,
+    "n_gold_medications": 45,
+    "n_pred_medications": 211
+  },
+  "trocr/rules": {
+    "field_accuracy": 0.0592,
+    "per_field": {
+      "drug": 0.0444,
+      "strength": 0.1818,
+      "form": 0.0625,
+      "frequency_normalized": 0.0,
+      "duration": 0.0,
+      "route": 0.087
+    },
+    "medication_recall": 0.0889,
+    "medication_precision": 0.5,
+    "fully_correct_medications": 0.0,
+    "n_gold_medications": 45,
+    "n_pred_medications": 8
   }
 }

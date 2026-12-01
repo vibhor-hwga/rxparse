@@ -11,7 +11,7 @@ import numpy as np
 
 from rxparse.ocr.base import OCREngine, OCRResult, OCRWord, group_into_lines
 
-DEFAULT_MODEL = "microsoft/trocr-base-handwritten"
+DEFAULT_MODEL = "microsoft/trocr-small-handwritten"
 
 
 class TrOCREngine(OCREngine):

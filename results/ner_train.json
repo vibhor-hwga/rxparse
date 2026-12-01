@@ -1,0 +1,61 @@
+{
+  "base_model": "dmis-lab/biobert-base-cased-v1.2",
+  "train_examples": 2000,
+  "epochs": 1.0,
+  "synthetic_val": {
+    "DRUG": {
+      "precision": 0.9836,
+      "recall": 0.985,
+      "f1-score": 0.9843,
+      "support": 1465.0
+    },
+    "DURATION": {
+      "precision": 0.9945,
+      "recall": 1.0,
+      "f1-score": 0.9972,
+      "support": 901.0
+    },
+    "FORM": {
+      "precision": 0.9947,
+      "recall": 0.9955,
+      "f1-score": 0.9951,
+      "support": 1123.0
+    },
+    "FREQUENCY": {
+      "precision": 0.9968,
+      "recall": 0.9984,
+      "f1-score": 0.9976,
+      "support": 1250.0
+    },
+    "ROUTE": {
+      "precision": 0.9896,
+      "recall": 0.9948,
+      "f1-score": 0.9922,
+      "support": 192.0
+    },
+    "STRENGTH": {
+      "precision": 0.9992,
+      "recall": 0.9992,
+      "f1-score": 0.9992,
+      "support": 1179.0
+    },
+    "micro avg": {
+      "precision": 0.9931,
+      "recall": 0.9949,
+      "f1-score": 0.994,
+      "support": 6110.0
+    },
+    "macro avg": {
+      "precision": 0.9931,
+      "recall": 0.9955,
+      "f1-score": 0.9943,
+      "support": 6110.0
+    },
+    "weighted avg": {
+      "precision": 0.9931,
+      "recall": 0.9949,
+      "f1-score": 0.994,
+      "support": 6110.0
+    }
+  }
+}
